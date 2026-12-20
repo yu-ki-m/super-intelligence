@@ -89,6 +89,9 @@ body.audience .figcard svg{flex:1 1 auto;height:0;min-height:0;margin-top:14px}
 .ln ruby{ruby-align:center}
 .ln ruby rt{font-size:.56em;color:#e2e8f0;font-weight:400;letter-spacing:-.04em;ruby-align:center}
 .ln.here{box-shadow:inset 3px 0 0 #bfd3f5;color:var(--ink)}
+/* 段の下線。区切りの数が、その文の中で強調が切り替わる段の数。色は JavaScript（paintSteps）で塗る。
+  行をまたいでも、文全体を1本の線として等分する（box-decoration-break は既定の slice のまま） */
+.ln.multi .txt{background-repeat:no-repeat;background-position:0 100%;background-size:100% 2px;padding-bottom:3px}
 /* 図の全体を見せる文。段の頭に置く */
 .ln.whole{margin-bottom:6px}
 .ln.whole .tag{display:inline-block;font-size:10px;font-weight:700;color:var(--req);border:1px solid #bfd3f5;border-radius:6px;padding:0 6px;margin-right:6px}
@@ -200,13 +203,13 @@ svg.has-focus .edge.on path{stroke:#64748b;stroke-width:2.5}
 <body>
 <div class="bar"><div class="in">
   <h1>備品の貸し出しを、紙の台帳からシステムに移す</h1>
-  <select id="speed" aria-label="速さ">
-    <option value="0.75">0.75倍</option><option value="1" selected>1倍</option><option value="1.25">1.25倍</option>
-    <option value="1.5">1.5倍</option><option value="2">2倍</option><option value="2.5">2.5倍</option><option value="3">3倍</option>
+  <select id="speed" aria-label="速さ" autocomplete="off">
+    <option value="0.75">0.75倍</option><option value="1">1倍</option><option value="1.25">1.25倍</option>
+    <option value="1.5" selected>1.5倍</option><option value="2">2倍</option><option value="2.5">2.5倍</option><option value="3">3倍</option>
   </select>
   <select id="voiceSel" aria-label="声"></select>
   <select id="readSel" aria-label="読み方"><option value="ruby">ルビの読み</option><option value="plain">漢字のまま</option></select>
-  <button class="btn ghost" id="voice">音声：あり</button>
+  <button class="btn ghost" id="voice">音声：なし</button>
   <button class="btn ghost" id="auto">自動で進む：あり</button>
   <button class="btn ghost" id="restart">最初から</button>
   <button class="btn ghost" id="present">発表モード</button>
@@ -932,7 +935,9 @@ SLIDES.forEach((S, k) => {
     html += `<div class="sec" data-sec="${k}-${ci}">
       <div class="shead"><h3>${ci + 1}. ${c.title}</h3>
         <button class="btn ghost small" data-from="${from}">▶ ここから聞く</button></div>` +
-      c.lines.map(l => `<button class="ln" data-i="${l.i}">${l.html}</button>`).join("") + `</div>`;
+      c.lines.map(l => l.seq
+        ? `<button class="ln multi" data-i="${l.i}" title="${l.seq.length}段"><span class="txt">${l.html}</span></button>`
+        : `<button class="ln" data-i="${l.i}">${l.html}</button>`).join("") + `</div>`;
   });
   S.scripts.innerHTML = html;
 });
@@ -968,7 +973,7 @@ function drawTokens(S, chains, tl) {
 const synth = window.speechSynthesis;
 const playBtn = document.getElementById("playAll");
 let playing = false, running = false, single = false, cur = -1;
-let speechDone = true, speakId = 0, pending = 0, fallback = 0, voiceOn = !!synth, speed = 1, jaVoice = null;
+let speechDone = true, speakId = 0, pending = 0, fallback = 0, voiceOn = false, speed = 1.5, jaVoice = null;
 let lineT = 0;
 // 自動で進むか。なしのときは、1文（図の全体も1文）を見せたら止まり、seq の段も ↓ で1つずつ進める。
 // あり・なしはブラウザーに覚えておく。発表モードを始めると、なしにする（発表者が自分の話す速さで進めるため）
@@ -1005,13 +1010,35 @@ function focusOf(l, t) {
 // 今の文があるスライドの図だけを濃淡にし、ほかのスライドの図はそのまま見せる
 function applyFocus(force) {
   const l = focusOff ? null : LINES[cur];
+  let changed = force;
   SLIDES.forEach((S, k) => {
     const f = l && l.k === k ? focusOf(l, lineT) : null, key = f ? f.join(",") : "";
     if (!force && key === S.focusKey) return;
-    S.focusKey = key;
+    S.focusKey = key; changed = true;
     S.svg.classList.toggle("has-focus", !!f);
     S.scripts.classList.toggle("focused", !!f);
     S.svg.querySelectorAll("[data-part]").forEach(g => g.classList.toggle("on", !!f && f.includes(g.dataset.part)));
+  });
+  if (changed) paintSteps();
+}
+/* 段の下線：seq の文（1文の中で強調する部品が何段も切り替わる文）は、文の下に段の数だけ区切った下線を引く。
+  読んでいない文では、灰色の区切りで段の数だけを見せる。読んでいる文では、見せ終えた段を薄い青、今の段を青にする。
+  下線は文の字数に沿って等分するので、自動で進むときは、声が読んでいるあたりの区切りが今の段になる。 */
+function stepBar(n, now) {
+  const stops = [];
+  for (let j = 0; j < n; j++) {
+    const a = j * 100 / n, e = (j + 1) * 100 / n, b = j < n - 1 ? e - 1.2 : e;
+    const c = now < 0 || j > now ? "#cbd5e1" : j < now ? "#93c5fd" : "#3b82f6";
+    stops.push(`${c} ${a}% ${b}%`, `transparent ${b}% ${e}%`);
+  }
+  return `linear-gradient(90deg,${stops.join(",")})`;
+}
+function paintSteps() {
+  document.querySelectorAll(".ln.multi").forEach(b => {
+    const l = LINES[+b.dataset.i], n = l.seq.length;
+    const now = !focusOff && +b.dataset.i === cur ? (autoNext ? seqStep(l, lineT) : Math.min(seqAt, n - 1)) : -1;
+    const img = stepBar(n, now), t = b.firstElementChild;
+    if (t.style.backgroundImage !== img) t.style.backgroundImage = img;
   });
 }
 function sync() {
