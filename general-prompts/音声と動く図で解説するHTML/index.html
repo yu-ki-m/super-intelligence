@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>備品の貸し出しをシステムに移す｜解説サンプル</title>
+<style>
+:root{
+  --bg:#f6f7f9; --ink:#1f2933; --sub:#6b7785; --line:#b8c2cd;
+  --req:#3b82f6; --ok:#16a34a; --card:#fff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"BIZ UDPGothic","Yu Gothic UI","Hiragino Sans",sans-serif}
+.bar{position:sticky;top:0;z-index:5;background:#f6f7f9ee;backdrop-filter:blur(6px);border-bottom:1px solid #e4e8ee}
+.bar .in{max-width:1600px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px}
+.bar h1{font-size:18px;margin:0;flex:1}
+.btn{border:0;background:var(--req);color:#fff;font:inherit;font-size:15px;
+  padding:8px 18px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:#fff;color:var(--req);border:1px solid #bfd3f5}
+.bar select{font:inherit;font-size:14px;padding:6px 8px;max-width:220px;border-radius:8px;border:1px solid #bfd3f5;color:var(--req)}
+
+/* レビュー */
+#review.on{background:#f59e0b;border-color:#f59e0b;color:#fff}
+.btn.small{font-size:12px;padding:4px 10px}
+body.review .figcard svg{cursor:crosshair;touch-action:none}
+body.review .figcard h2,body.review .figcard .caption,body.review .ln{cursor:copy}
+.rv-layer{display:none}
+body.review .rv-layer{display:inline}
+.rv-item rect{fill:#f59e0b1f;stroke:#f59e0b;stroke-width:2.5;stroke-dasharray:7 4;cursor:pointer}
+.rv-item circle{fill:#f59e0b}
+.rv-item text,.rv-draft text{font-size:13px;font-weight:700;fill:#fff;text-anchor:middle;pointer-events:none}
+.rv-draft rect{fill:#f59e0b14;stroke:#f59e0b;stroke-width:2;stroke-dasharray:4 3;pointer-events:none}
+.rv-n{display:none;margin-left:6px;background:#f59e0b;color:#fff;border-radius:9px;font-size:10px;font-weight:700;padding:0 6px;vertical-align:1px}
+body.review .rv-n{display:inline-block}
+body.review .ln.rv-has{background:#fff7e6}
+.rv-pop{position:fixed;z-index:30;width:340px;background:#fff;border:1px solid #f5c26b;border-radius:12px;box-shadow:0 8px 28px #0002;padding:12px}
+.rv-target{font-size:12px;color:var(--sub);margin-bottom:6px;line-height:1.5}
+.rv-pop textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13px;border:1px solid #d8dee8;border-radius:8px;padding:8px;resize:vertical}
+.rv-btns{display:flex;gap:6px;margin-top:8px}.rv-btns span{flex:1}
+.rv-panel{display:none;position:fixed;z-index:20;left:16px;bottom:16px;width:380px;max-height:42vh;flex-direction:column;
+  background:#fff;border:1px solid #f5c26b;border-radius:12px;box-shadow:0 8px 28px #0002;padding:10px 12px}
+body.review .rv-panel{display:flex}
+.rv-head{display:flex;align-items:center;gap:6px;font-size:13px}.rv-head span{flex:1}
+.rv-panel ol{margin:8px 0 0;padding:0 0 0 22px;overflow:auto;font-size:12px}
+.rv-panel li{padding:4px 0;border-top:1px solid #f1f3f6;cursor:pointer}
+.rv-panel li:hover{background:#fffaf0}
+.rv-panel li .t{color:var(--sub)}
+.rv-toast{font-size:12px;color:var(--ok);min-height:0}
+/* 発表モードで開く、スライドだけの画面（?view=audience）。今のスライドの図だけを、画面いっぱいに出す */
+body.audience{background:#fff}
+body.audience .bar,body.audience .scripts{display:none}
+body.audience .slides{padding:0}
+body.audience .layout{display:none;max-width:none;margin:0;padding:16px 28px;grid-template-columns:1fr;height:100vh}
+body.audience .layout.show{display:grid}
+body.audience .figcard{position:static;height:calc(100vh - 32px);display:flex;flex-direction:column;box-shadow:none;border:0;padding:8px 12px}
+body.audience .figcard h2{font-size:28px}
+body.audience .figcard .caption{font-size:17px}
+body.audience .figcard svg{flex:1 1 auto;height:0;min-height:0;margin-top:14px}
+/* スライドを上から順に並べる。各段は、左に図（段の中で画面に固定）、右に台本 */
+.slides{padding:20px 0 50vh}
+.layout{max-width:1600px;margin:0 auto 28px;padding:0 20px;display:grid;scroll-margin-top:72px;
+  grid-template-columns:minmax(0,1fr) 520px;gap:20px;align-items:start}
+@media (max-width:1100px){.layout{grid-template-columns:1fr}.figcard{position:relative;top:0}}
+.figcard{position:sticky;top:72px;background:var(--card);border-radius:14px;box-shadow:0 1px 4px #0001;padding:16px 20px}
+.figcard{border:2px solid transparent;transition:border-color .3s}
+.figcard.speaking{border-color:#bfd3f5}
+.figcard h2{font-size:19px;margin:0 0 4px}
+.figcard .caption{font-size:14px;color:#334155;margin:0}
+
+/* 台本：1枚のカードに続けて書き、関心事の区切りに小さな見出しを入れる */
+.scripts{background:var(--card);border-radius:14px;box-shadow:0 1px 4px #0001;padding:14px 12px 16px;
+  border:2px solid transparent;transition:border-color .3s}
+.scripts.speaking{border-color:#bfd3f5}
+.scripts .head{display:flex;align-items:center;gap:8px;margin:0 4px 6px 10px;min-height:24px}
+.scripts h2{font-size:12px;margin:0;color:var(--ink);flex:1}
+/* 強調を解除するボタン。この台本の図が強調されているときだけ出す */
+.scripts .clear{font-size:11px;padding:3px 10px;opacity:0;pointer-events:none;transition:opacity .25s}
+.scripts.focused .clear{opacity:1;pointer-events:auto}
+.sec+.sec{margin-top:10px;padding-top:8px;border-top:1px solid #eef1f5}
+.shead{display:flex;align-items:center;gap:8px;margin:0 4px 2px 10px}
+.shead h3{font-size:10px;color:var(--sub);margin:0;font-weight:700;flex:1;letter-spacing:.02em;transition:color .3s}
+.sec.speaking .shead h3{color:var(--req)}
+.scripts .btn.small{font-size:10px;padding:2px 8px}
+.ln{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;font-size:12px;
+  line-height:1.7;padding:4px 10px;border-radius:8px;cursor:pointer;color:#475569}
+.ln:hover{background:#f1f5f9}
+.ln.now{background:#e8f0fe;color:var(--ink);font-weight:700;box-shadow:inset 4px 0 0 var(--req)}
+.ln ruby{ruby-align:center}
+.ln ruby rt{font-size:.56em;color:#e2e8f0;font-weight:400;letter-spacing:-.04em;ruby-align:center}
+.ln.here{box-shadow:inset 3px 0 0 #bfd3f5;color:var(--ink)}
+/* 図の全体を見せる文。段の頭に置く */
+.ln.whole{margin-bottom:6px}
+.ln.whole .tag{display:inline-block;font-size:10px;font-weight:700;color:var(--req);border:1px solid #bfd3f5;border-radius:6px;padding:0 6px;margin-right:6px}
+.scripts h2[data-whole]{cursor:pointer}
+
+/* 図の部品 */
+svg{width:100%;height:auto;display:block;margin-top:8px;overflow:visible}
+.zone rect{fill:#f3f5f8;stroke:#e1e6ec;stroke-width:1.5}
+.zone text{font-size:15px;font-weight:700;fill:#475569}
+.person circle,.person path{fill:#fff;stroke:#475569;stroke-width:2}
+.person text,.box text,.step text,.state text,.life text{font-size:14px;fill:var(--ink);text-anchor:middle}
+.box rect{fill:#fff;stroke:#475569;stroke-width:1.8}
+.box .sub{font-size:12px;fill:var(--sub)}
+.box.comp rect{stroke:#334155;stroke-width:3}
+.box.comp .main{font-weight:700}
+.box.keep rect{stroke-dasharray:7 5;animation:march 1.2s linear infinite}
+@keyframes march{to{stroke-dashoffset:-24}}
+.step rect.frame{fill:#fff;stroke:#334155;stroke-width:2;transition:stroke .3s,stroke-width .3s}
+.step .no{fill:#1f2933}
+.step .no+text{fill:#fff;font-size:13px;font-weight:700}
+.step .title{font-size:15px;font-weight:700;text-anchor:start}
+.step .sub{font-size:13px;fill:var(--sub)}
+.state rect{fill:#fff;stroke:#334155;stroke-width:2;transition:stroke .3s}
+.state.end rect.outer{fill:#f1f5f9}
+.state .main{font-weight:700}
+.start circle{fill:#1f2933}
+.life line{stroke:#94a3b8;stroke-width:1.5;stroke-dasharray:5 5}
+.life rect{fill:#fff;stroke:#334155;stroke-width:2}
+.frame-box rect{fill:none;stroke:#94a3b8;stroke-width:1.5;stroke-dasharray:6 4}
+.frame-box text{font-size:12px;fill:#475569;font-weight:700}
+.edge path{fill:none;stroke:var(--line);stroke-width:2;transition:stroke .3s}
+.edge.ret path{stroke-dasharray:6 4}
+.edge text{font-size:13px;fill:#475569}
+.legend{font-size:13px;fill:var(--sub)}
+.box polygon{fill:#fff;stroke:#334155;stroke-width:2}
+.rowlab text{font-size:15px;font-weight:700;fill:var(--ink)}
+.colhead text{font-size:15px;font-weight:700;fill:#475569}
+.lane .band{fill:#f8fafc;stroke:#e1e6ec}
+.lane .head{fill:#eef2f6;stroke:#e1e6ec}
+.lane text{font-size:14px;font-weight:700;fill:#475569;text-anchor:middle}
+.scr rect.win{fill:#fff;stroke:#334155;stroke-width:2}
+.scr rect.bar{fill:#e8edf3}
+.scr circle{fill:#94a3b8}
+.scr .tt{font-size:14px;font-weight:700;fill:var(--ink)}
+.scr .body{font-size:12px;fill:#475569}
+.scr rect.btnr{fill:#dbeafe;stroke:#93c5fd}
+.scr .bt{font-size:12px;fill:#1d4ed8;text-anchor:middle}
+.tbl rect.frame{fill:#fff;stroke:#334155;stroke-width:2}
+.tbl rect.title{fill:#334155}
+.tbl.paper rect.title{fill:#8a7f72}
+.tbl.paper rect.frame{stroke:#8a7f72}
+.tbl .tt{font-size:14px;font-weight:700;fill:#fff}
+.tbl rect.colh{fill:#eef2f6}
+.tbl .ch{font-size:12px;font-weight:700;fill:#475569}
+.trow rect.rbg{fill:#fff}
+.trow text{font-size:13px;fill:var(--ink)}
+.trow line{stroke:#e2e8f0}
+.mark rect{fill:none;stroke:var(--req);stroke-width:2.5}
+svg .mark[data-part]:not(.on){opacity:0}
+.wf rect.win{fill:#fff;stroke:#334155;stroke-width:2}
+.wf rect.bar{fill:#e8edf3}
+.wf circle{fill:#94a3b8}
+.wf .tt{font-size:15px;font-weight:700;fill:var(--ink)}
+.sx rect.hl{fill:none;stroke:none}
+svg.has-focus .sx.on rect.hl{stroke:var(--req);stroke-width:2.5}
+.sx circle.no{fill:#1f2933}
+.sx text.no{font-size:11px;font-weight:700;fill:#fff;text-anchor:middle}
+.sx text,.alt text{font-size:13px;fill:var(--ink)}
+.sx .lab{font-size:12px;fill:var(--sub)}
+.sx .big,.alt .big{font-size:16px;font-weight:700}
+.sx rect.img{fill:#e2e8f0}
+.sx rect.inp{fill:#fff;stroke:#94a3b8;stroke-width:1.5}
+.sx rect.banner{fill:#fef3c7;stroke:#f59e0b;stroke-width:1.5}
+.sx .bh,.alt .bh{font-weight:700}
+.sx rect.bghost{fill:#fff;stroke:#94a3b8;stroke-width:1.5}
+.sx rect.bprim{fill:var(--req)}
+.sx .bt1{fill:#fff;font-weight:700;text-anchor:middle}
+.sx .bt2{fill:#475569;text-anchor:middle}
+.alt rect.cover{fill:#fff;stroke:none}
+.alt .err{fill:#dc2626;font-size:12px;font-weight:700}
+.co rect{fill:#fff;stroke:#cbd5e1;stroke-width:1.5}
+svg.has-focus .co.on rect{stroke:var(--req);stroke-width:2}
+.co circle{fill:#1f2933}
+.co .n{font-size:12px;font-weight:700;fill:#fff;text-anchor:middle}
+.co .h{font-size:14px;font-weight:700;fill:var(--ink)}
+.co text{font-size:13px;fill:#334155}
+.edge.link path{stroke:none}
+.edge.link text{opacity:0}
+svg.has-focus .edge.link.on text{opacity:1;fill:var(--req);font-weight:700}
+.card rect{fill:#fff;stroke:#64748b;stroke-width:1.5}
+.card text{font-size:12px;font-weight:700;fill:#334155;text-anchor:middle}
+svg.has-focus .card.on rect{stroke:var(--req)}
+svg.has-focus .card.on text{fill:#1d4ed8}
+svg.has-focus .edge.link.on path{stroke:var(--req);stroke-width:1.8;stroke-dasharray:5 4}
+.tokens{pointer-events:none}
+.tk{fill:var(--req);stroke:#fff;stroke-width:1.5}
+.tk.note{fill:var(--ok)}
+
+/* 文が話している部品だけを濃くする */
+[data-part]{transition:opacity .35s;cursor:pointer}
+svg.has-focus [data-part]{opacity:.16}
+svg.has-focus [data-part].on{opacity:1}
+svg.has-focus .step.on rect.frame,svg.has-focus .state.on rect,svg.has-focus .comp.on rect,
+svg.has-focus .box.on polygon,svg.has-focus .scr.on rect.win{stroke:var(--req)}
+svg.has-focus .step.on rect.frame,svg.has-focus .state.on rect{stroke-width:3}
+svg.has-focus .edge.on path{stroke:#64748b;stroke-width:2.5}
+</style>
+</head>
+<body>
+<div class="bar"><div class="in">
+  <h1>備品の貸し出しを、紙の台帳からシステムに移す</h1>
+  <select id="speed" aria-label="速さ">
+    <option value="0.75">0.75倍</option><option value="1" selected>1倍</option><option value="1.25">1.25倍</option>
+    <option value="1.5">1.5倍</option><option value="2">2倍</option><option value="2.5">2.5倍</option><option value="3">3倍</option>
+  </select>
+  <select id="voiceSel" aria-label="声"></select>
+  <select id="readSel" aria-label="読み方"><option value="ruby">ルビの読み</option><option value="plain">漢字のまま</option></select>
+  <button class="btn ghost" id="voice">音声：あり</button>
+  <button class="btn ghost" id="restart">最初から</button>
+  <button class="btn ghost" id="present">発表モード</button>
+  <button class="btn ghost" id="review">レビュー</button>
+  <button class="btn" id="playAll">▶ 再生</button>
+</div></div>
+<main class="slides" id="slides"></main>
+<!-- レビュー：指摘を書く吹き出しと、指摘の一覧 -->
+<div class="rv-pop" id="rvPop" hidden>
+  <div class="rv-target" id="rvTarget"></div>
+  <textarea id="rvText" rows="4" placeholder="どう直してほしいか"></textarea>
+  <div class="rv-btns"><button class="btn ghost small" id="rvDel">削除</button><span></span>
+    <button class="btn ghost small" id="rvCancel">取消</button><button class="btn small" id="rvSave">保存</button></div>
+</div>
+<aside class="rv-panel" id="rvPanel">
+  <div class="rv-head"><b>指摘 <span id="rvCount">0</span>件</b><span></span>
+    <button class="btn ghost small" id="rvClearAll">すべて消す</button><button class="btn small" id="rvExport">書き出す</button></div>
+  <ol id="rvList"></ol>
+  <div class="rv-toast" id="rvToast"></div>
+</aside>
+
+<script>
+"use strict";
+/* ---------- 図の部品を描く関数 ---------- */
+const zone = (id, x, y, w, h, label) =>
+  `<g class="zone" data-part="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14"/>
+   <text x="${x + 16}" y="${y + 26}">${label}</text></g>`;
+const person = (id, x, y, label) =>
+  `<g class="person" data-part="${id}"><circle cx="${x}" cy="${y - 14}" r="13"/>
+   <path d="M${x - 22} ${y + 22}a22 22 0 0 1 44 0z"/><text x="${x}" y="${y + 42}">${label}</text></g>`;
+// 箱。sub があれば2行にする。kind：keep＝変えない所（点線）、comp＝今回作る部品（太い枠）
+const box = (id, x, y, w, h, label, sub, kind = "") =>
+  `<g class="box ${kind}" data-part="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>` +
+  (sub ? `<text class="main" x="${x + w / 2}" y="${y + h / 2 - 4}">${label}</text><text class="sub" x="${x + w / 2}" y="${y + h / 2 + 15}">${sub}</text>`
+       : `<text class="main" x="${x + w / 2}" y="${y + h / 2 + 5}">${label}</text>`) + `</g>`;
+const step = (id, n, x, y, w, h, title, sub) =>
+  `<g class="step" data-part="${id}"><rect class="frame" x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/>
+   <circle class="no" cx="${x + 22}" cy="${y + 25}" r="12"/><text x="${x + 22}" y="${y + 30}">${n}</text>
+   <text class="title" x="${x + 42}" y="${y + 30}">${title}</text>
+   <text class="sub" x="${x + w / 2}" y="${y + 64}">${sub}</text></g>`;
+// 状態。end は終わりの状態（二重の枠）
+const state = (id, x, y, w, h, label, end) =>
+  `<g class="state${end ? " end" : ""}" data-part="${id}"><rect class="outer" x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}"/>` +
+  (end ? `<rect x="${x + 5}" y="${y + 5}" width="${w - 10}" height="${h - 10}" rx="${(h - 10) / 2}" style="fill:none"/>` : "") +
+  `<text class="main" x="${x + w / 2}" y="${y + h / 2 + 5}">${label}</text></g>`;
+// やり取りの図の縦の線。isPerson なら人の形、そうでなければ箱を頭に置く
+const life = (id, x, label, bottom, isPerson) =>
+  `<g class="life" data-part="${id}">` +
+  (isPerson ? `<g class="person"><circle cx="${x}" cy="48" r="13"/><path d="M${x - 22} 84a22 22 0 0 1 44 0z"/><text x="${x}" y="104">${label}</text></g>`
+            : `<rect x="${x - 85}" y="46" width="170" height="44" rx="8"/><text x="${x}" y="73">${label}</text>`) +
+  `<line x1="${x}" y1="${isPerson ? 112 : 92}" x2="${x}" y2="${bottom}"/></g>`;
+const frameBox = (id, x, y, w, h, label) =>
+  `<g class="frame-box" data-part="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>
+   <text x="${x + 10}" y="${y + 17}">${label}</text></g>`;
+// 横向きのやり取り（x1→x2、高さ y）。ret は戻りの返事（点線）
+const msg = (x1, x2, y, label, opt = {}) => ({
+  d: `M${x1 + (x2 > x1 ? 4 : -4)} ${y} H${x2 + (x2 > x1 ? -6 : 6)}`, label, lx: (x1 + x2) / 2, ly: y - 8, mid: true, ...opt });
+
+/*
+  スライドごとの設定。
+  edges：矢印（d＝線、label・lx・ly＝ラベル、note＝通知の点を緑にする、ret＝点線、mid＝ラベルを中央寄せ）
+  concerns：関心事ごとの台本。各文の f＝濃くする部品、seq＝文の間に順に濃くする部品、flows＝点が流れる矢印の列
+*/
+const SLIDES = [];
+
+// 上から順に並べる。番号は並び順から付ける
+/* ===== 関係者 ===== */
+SLIDES.push({
+  tab: "関係者", title: "関係者と、備品の貸し出しへの関わり方",
+  caption: "関係者は4つに分かれる。番号の箱が、備品を貸し出すまでの流れ。", vb: "0 0 1200 775",
+  edges: {
+    "e-soumu-s1":   { d: "M130 150 V224", label: "備品とルール", lx: 140, ly: 192 },
+    "e-jsys-hr":    { d: "M500 95 H700 V140 H756", label: "名簿とつなぐ", lx: 560, ly: 87 },
+    "e-hr-s2":      { d: "M800 162 V200 H365 V224", label: "名簿（毎朝）", lx: 520, ly: 194 },
+    "e-s12":        { d: "M230 271 H256" },
+    "e-s23":        { d: "M470 271 H496" },
+    "e-s34":        { d: "M710 271 H736" },
+    "e-s45":        { d: "M950 271 H976" },
+    "e-emp-s2":     { d: "M880 420 V350 H365 V318", label: "申請", lx: 380, ly: 342 },
+    "e-emp-s4":     { d: "M920 420 V318", label: "QRコード", lx: 928, ly: 398 },
+    "e-boss-s3":    { d: "M640 420 V318", label: "承認", lx: 648, ly: 398 },
+    "e-s5-chat":    { d: "M1090 228 V106", label: "通知（前日）", lx: 1098, ly: 190, note: true },
+    "e-chat-emp":   { d: "M1160 80 H1188 V455 H930", label: "通知", lx: 1010, ly: 447, note: true },
+    "e-s4-keiri":   { d: "M760 314 V370 H300 V620", label: "貸し出し中の一覧（月末）", lx: 310, ly: 470 },
+    "e-keiri-ledger": { d: "M330 667 H396", label: "書き写す", lx: 336, ly: 659 },
+    "e-s3-log":     { d: "M560 318 V590 H935 V641", label: "承認の記録", lx: 568, ly: 540 },
+    "e-audit-log":  { d: "M750 667 H836", label: "確かめる", lx: 760, ly: 659 },
+  },
+  zones: () => zone("g-set", 20, 20, 700, 170, "設定する人（2）") + zone("g-sys", 740, 20, 440, 170, "つながる仕組み（2）") +
+    zone("g-use", 500, 380, 680, 190, "借りる人（2）") + zone("g-watch", 20, 600, 1160, 140, "見守る人と、変えない所（2）"),
+  nodes: () =>
+    person("p-soumu", 130, 95, "総務の管理者") + person("p-jsys", 470, 95, "情報システムの担当") +
+    person("p-boss", 640, 450, "上長") + person("p-emp", 900, 450, "社員") +
+    person("p-keiri", 300, 665, "経理") + person("p-audit", 720, 665, "監査の担当") +
+    box("b-chat", 760, 58, 400, 44, "チャット（通知）") + box("b-hr", 760, 118, 250, 44, "人事システム（社員名簿）") +
+    box("b-ledger", 400, 645, 190, 44, "資産台帳（今のまま）", "", "keep") + box("b-log", 840, 645, 190, 44, "操作ログ") +
+    step("s1", 1, 20, 228, 210, 86, "備品とルールの登録", "備品・返却期限") +
+    step("s2", 2, 260, 228, 210, 86, "貸し出しの申請", "社員が画面で選ぶ") +
+    step("s3", 3, 500, 228, 210, 86, "上長の承認", "3万円以上だけ") +
+    step("s4", 4, 740, 228, 210, 86, "受け取りと返却", "窓口でQRを見せる") +
+    step("s5", 5, 980, 228, 200, 86, "返却期限の通知", "前日に送る") +
+    `<g data-part="legend"><text class="legend" x="20" y="765">点線の箱：今回は変えない所</text></g>`,
+  concerns: [
+    { title: "関係者の全体", lines: [
+      { t: "この{図|ず}は、{社内|しゃない}の{備品|びひん}の{貸|か}し{出|だ}しを、{紙|かみ}の{台帳|だいちょう}からシステムに{移|うつ}すときの{関係|かんけい}{者|しゃ}を{表|あらわ}しています。" },
+      { t: "{関係|かんけい}{者|しゃ}は、{設定|せってい}する{人|ひと}、{借|か}りる{人|ひと}、つながる{仕組|しく}み、{見守|みまも}る{人|ひと}の、{四|よっ}つに{分|わ}かれます。",
+        seq: [["g-set", "p-soumu", "p-jsys"], ["g-use", "p-emp", "p-boss"], ["g-sys", "b-chat", "b-hr"],
+              ["g-watch", "p-keiri", "p-audit", "b-ledger", "b-log"]] },
+      { t: "{番号|ばんごう}の{付|つ}いた{五|いつ}つの{箱|はこ}が、{備品|びひん}を{貸|か}し{出|だ}すまでの{流|なが}れです。",
+        seq: [["s1"], ["s1", "e-s12", "s2"], ["s1", "e-s12", "s2", "e-s23", "s3"],
+              ["s1", "e-s12", "s2", "e-s23", "s3", "e-s34", "s4"],
+              ["s1", "e-s12", "s2", "e-s23", "s3", "e-s34", "s4", "e-s45", "s5"]],
+      },
+    ] },
+    { title: "準備：備品と名簿", lines: [
+      { t: "まず、{総務|そうむ}の{管理|かんり}{者|しゃ}が、{貸|か}し{出|だ}す{備品|びひん}と、{返|かえ}す{期限|きげん}のルールを{登録|とうろく}します。",
+        f: ["p-soumu", "e-soumu-s1", "s1"], flows: [["e-soumu-s1"]] },
+      { t: "{情報|じょうほう}システムの{担当|たんとう}は、{人事|じんじ}システムの{社員|しゃいん}{名簿|めいぼ}とつなぐ{設定|せってい}をします。",
+        f: ["p-jsys", "e-jsys-hr", "b-hr"] },
+      { t: "{名簿|めいぼ}は{毎朝|まいあさ}、{自動|じどう}で{取|と}り{込|こ}まれ、{申請|しんせい}した{人|ひと}の{所属|しょぞく}と{上長|じょうちょう}が{決|き}まります。",
+        f: ["b-hr", "e-hr-s2", "s2"], flows: [["e-hr-s2"]] },
+    ] },
+    { title: "貸し出しの流れ", lines: [
+      { t: "{社員|しゃいん}は、{借|か}りたい{備品|びひん}を{画面|がめん}で{選|えら}んで、{申請|しんせい}します。",
+        f: ["p-emp", "e-emp-s2", "s2"], flows: [["e-emp-s2"]] },
+      { t: "{三|さん}{万|まん}{円|えん}{以上|いじょう}の{備品|びひん}だけ、{上長|じょうちょう}の{承認|しょうにん}が{要|い}ります。",
+        f: ["s2", "e-s23", "s3", "p-boss", "e-boss-s3"], flows: [["e-boss-s3"]] },
+      { t: "{承認|しょうにん}されると、{社員|しゃいん}は{総務|そうむ}の{窓口|まどぐち}で、{QR|キューアール}コードを{見|み}せて{受|う}け{取|と}ります。",
+        f: ["s3", "e-s34", "s4", "p-emp", "e-emp-s4"], flows: [["e-emp-s4"]] },
+      { t: "{返却|へんきゃく}{期限|きげん}の{前日|ぜんじつ}には、チャットで{社員|しゃいん}に{通知|つうち}が{届|とど}きます。",
+        f: ["s4", "e-s45", "s5", "e-s5-chat", "b-chat", "e-chat-emp", "p-emp"], flows: [["e-s5-chat", "e-chat-emp"]] },
+    ] },
+    { title: "見守る人と、変えない所", lines: [
+      { t: "{経理|けいり}は、{月末|げつまつ}に{貸|か}し{出|だ}し{中|ちゅう}の{一覧|いちらん}を{受|う}け{取|と}り、{資産|しさん}{台帳|だいちょう}に{書|か}き{写|うつ}します。",
+        f: ["s4", "e-s4-keiri", "p-keiri", "e-keiri-ledger", "b-ledger"], flows: [["e-s4-keiri"]] },
+      { t: "{資産|しさん}{台帳|だいちょう}は、{今回|こんかい}は{変|か}えません。{点線|てんせん}の{箱|はこ}は、{変|か}えない{所|ところ}を{表|あらわ}しています。",
+        f: ["b-ledger", "legend"] },
+      { t: "{監査|かんさ}の{担当|たんとう}は、{操作|そうさ}ログで、{誰|だれ}がいつ{承認|しょうにん}したかを{確|たし}かめます。",
+        f: ["s3", "e-s3-log", "b-log", "p-audit", "e-audit-log"], flows: [["e-s3-log"]] },
+    ] },
+  ],
+});
+
+/* ===== 今と後の比べ ===== */
+const rowTop = i => 56 + i * 92;
+const rowLab = (id, i, label) => `<g class="rowlab" data-part="${id}"><text x="30" y="${rowTop(i) + 37}">${label}</text></g>`;
+const colHead = (id, x, label) => `<g class="colhead" data-part="${id}"><text x="${x}" y="36">${label}</text></g>`;
+const CMP = [
+  ["申し込み", "台帳に名前と日付を手で書く", "画面で備品を選んで申請する"],
+  ["承認", "上長の判子をもらいに行く", "3万円以上だけ、チャットで依頼が届く"],
+  ["受け取りと返却", "総務が台帳に書き込む", "窓口でQRコードを読み取る"],
+  ["返し忘れ", "総務が月に一度、台帳を見て電話する", "前日にチャットで自動で知らせる"],
+  ["経理への報告", "経理が資産台帳に書き写す", "同じ（渡す一覧がCSVになるだけ）"],
+];
+SLIDES.push({
+  tab: "今と後の比べ", title: "紙の台帳の今と、システムに移した後",
+  caption: "行ごとに1つの作業。左が今、右が移した後。点線は変えない所。", vb: "0 0 1200 530",
+  edges: Object.fromEntries(CMP.map((r, i) => [`e-${i + 1}`,
+    { d: `M544 ${rowTop(i) + 32} H636`, ret: i === 4 }])),
+  zones: () => colHead("h-now", 210, "今：紙の台帳") + colHead("h-new", 640, "後：システムに移した後"),
+  nodes: () => CMP.map((r, i) =>
+    rowLab(`r-${i + 1}`, i, r[0]) +
+    box(`b-now-${i + 1}`, 210, rowTop(i), 330, 64, r[1], "", i === 4 ? "keep" : "") +
+    box(`b-new-${i + 1}`, 640, rowTop(i), 540, 64, r[2], "", i === 4 ? "keep" : "comp")).join("") +
+    `<g data-part="legend"><text class="legend" x="20" y="522">太い枠：システムで変わる所　点線の箱：今回は変えない所</text></g>`,
+  concerns: [
+    { title: "比べ方", lines: [
+      { t: "この{図|ず}は、{今|いま}の{紙|かみ}の{台帳|だいちょう}のやり{方|かた}と、システムに{移|うつ}した{後|あと}を、{並|なら}べて{比|くら}べたものです。",
+        seq: [["h-now", "b-now-1", "b-now-2", "b-now-3", "b-now-4", "b-now-5"], ["h-new", "b-new-1", "b-new-2", "b-new-3", "b-new-4", "b-new-5"]] },
+      { t: "{行|ぎょう}ごとに{一|ひと}つの{作業|さぎょう}を{取|と}り{上|あ}げ、{左|ひだり}から{右|みぎ}へ、どう{変|か}わるかを{示|しめ}しています。",
+        f: ["r-1", "r-2", "r-3", "r-4", "r-5", "e-1", "e-2", "e-3", "e-4", "e-5"] },
+    ] },
+    { title: "申し込みと承認", lines: [
+      { t: "{今|いま}は、{借|か}りる{人|ひと}が{台帳|だいちょう}に{名前|なまえ}と{日付|ひづけ}を{手|て}で{書|か}いていますが、{移|うつ}した{後|あと}は、{画面|がめん}で{選|えら}んで{申請|しんせい}します。",
+        f: ["r-1", "b-now-1", "e-1", "b-new-1"] },
+      { t: "{承認|しょうにん}は、{上長|じょうちょう}の{判子|はんこ}をもらいに{行|い}く{代|か}わりに、{三|さん}{万|まん}{円|えん}{以上|いじょう}のときだけ、チャットで{依頼|いらい}が{届|とど}きます。",
+        f: ["r-2", "b-now-2", "e-2", "b-new-2"] },
+    ] },
+    { title: "受け取りと返し忘れ", lines: [
+      { t: "{受|う}け{取|と}りと{返却|へんきゃく}は、{総務|そうむ}が{台帳|だいちょう}に{書|か}き{込|こ}む{代|か}わりに、{窓口|まどぐち}で{QR|キューアール}コードを{読|よ}み{取|と}るだけになります。",
+        f: ["r-3", "b-now-3", "e-3", "b-new-3"] },
+      { t: "{返|かえ}し{忘|わす}れは、{総務|そうむ}が{月|つき}に{一|いち}{度|ど}{台帳|だいちょう}を{見|み}て{電話|でんわ}していましたが、{前日|ぜんじつ}にチャットで{自動|じどう}で{知|し}らせます。",
+        f: ["r-4", "b-now-4", "e-4", "b-new-4"] },
+    ] },
+    { title: "変えない所", lines: [
+      { t: "{経理|けいり}が{資産|しさん}{台帳|だいちょう}に{書|か}き{写|うつ}す{作業|さぎょう}は、{今|いま}のままです。{渡|わた}す{一覧|いちらん}が、{紙|かみ}から{CSV|シーエスブイ}に{変|か}わるだけです。",
+        f: ["r-5", "b-now-5", "e-5", "b-new-5", "legend"] },
+    ] },
+  ],
+});
+
+/* ===== 業務フロー ===== */
+const lane = (id, y, h, label) =>
+  `<g class="lane" data-part="${id}"><rect class="band" x="20" y="${y}" width="1160" height="${h}"/>
+   <rect class="head" x="20" y="${y}" width="120" height="${h}"/><text x="80" y="${y + h / 2 + 5}">${label}</text></g>`;
+const task = (id, x, cy, label) => box(id, x, cy - 25, 150, 50, label);
+const decision = (id, cx, cy, hw, hh, label) =>
+  `<g class="box" data-part="${id}"><polygon points="${cx},${cy - hh} ${cx + hw},${cy} ${cx},${cy + hh} ${cx - hw},${cy}"/>
+   <text class="main" x="${cx}" y="${cy + 5}">${label}</text></g>`;
+SLIDES.push({
+  tab: "業務フロー", title: "貸し出しの作業の流れと担当",
+  caption: "横の帯が担当。左から右へ作業が進む。矢印が帯をまたぐ所で担当が替わる。", vb: "0 0 1200 470",
+  edges: {
+    f1: { d: "M245 100 V405 H361", label: "申請", lx: 253, ly: 300 },
+    f2: { d: "M435 371 V185 H546", label: "申請（3万円以上）", lx: 443, ly: 290 },
+    f3: { d: "M505 405 H736", label: "申請（3万円未満）", lx: 560, ly: 397 },
+    f4: { d: "M700 185 H815 V376", label: "承認の結果", lx: 708, ly: 177 },
+    f5: { d: "M870 380 V75 H926", label: "通知（チャット）", lx: 878, ly: 140, note: true },
+    f6: { d: "M1005 100 V266", label: "QRコード", lx: 1013, ly: 190 },
+    f7: { d: "M1005 320 V376", label: "貸出の記録", lx: 1013, ly: 352 },
+  },
+  zones: () => lane("l-emp", 20, 110, "社員") + lane("l-boss", 130, 110, "上長") +
+    lane("l-desk", 240, 110, "総務の窓口") + lane("l-sys", 350, 110, "システム"),
+  nodes: () =>
+    task("t1", 170, 75, "備品を選んで申請") + decision("t2", 435, 405, 70, 34, "3万円以上？") +
+    task("t3", 550, 185, "承認する") + task("t4", 740, 405, "受け取り待ちにする") +
+    task("t5", 930, 75, "窓口でQRを見せる") + task("t6", 930, 295, "QRを読み取って渡す") +
+    task("t7", 930, 405, "貸出中にする"),
+  concerns: [
+    { title: "帯の読み方", lines: [
+      { t: "この{図|ず}は、{貸|か}し{出|だ}しの{作業|さぎょう}を、{誰|だれ}が{行|おこな}うかで{横|よこ}の{帯|おび}に{分|わ}けて、{順番|じゅんばん}に{並|なら}べたものです。",
+        seq: [["l-emp"], ["l-boss"], ["l-desk"], ["l-sys"]] },
+      { t: "{左|ひだり}から{右|みぎ}へ{作業|さぎょう}が{進|すす}み、{矢印|やじるし}が{帯|おび}をまたぐ{所|ところ}で、{担当|たんとう}が{替|か}わります。",
+        flows: [["f1", "f3", "f5", "f6", "f7"]] },
+    ] },
+    { title: "申請と承認", lines: [
+      { t: "{社員|しゃいん}が{申請|しんせい}すると、システムが、{三|さん}{万|まん}{円|えん}{以上|いじょう}かどうかを{確|たし}かめます。",
+        f: ["l-emp", "l-sys", "t1", "f1", "t2"], flows: [["f1"]] },
+      { t: "{三|さん}{万|まん}{円|えん}{以上|いじょう}なら{上長|じょうちょう}の{帯|おび}へ{移|うつ}り、{承認|しょうにん}されてから{先|さき}へ{進|すす}みます。",
+        f: ["t2", "f2", "l-boss", "t3", "f4", "t4"], flows: [["f2", "f4"]] },
+      { t: "{三|さん}{万|まん}{円|えん}{未満|みまん}なら、{上長|じょうちょう}を{通|とお}らずに、{受|う}け{取|と}り{待|ま}ちになります。",
+        f: ["t2", "f3", "t4"], flows: [["f3"]] },
+    ] },
+    { title: "受け取り", lines: [
+      { t: "{受|う}け{取|と}り{待|ま}ちになると、{社員|しゃいん}にチャットで{通知|つうち}が{届|とど}きます。",
+        f: ["t4", "f5", "t5", "l-emp"], flows: [["f5"]] },
+      { t: "{社員|しゃいん}が{窓口|まどぐち}で{QR|キューアール}コードを{見|み}せると、{総務|そうむ}が{読|よ}み{取|と}って{渡|わた}し、システムが{貸出|かしだし}{中|ちゅう}にします。",
+        f: ["t5", "f6", "l-desk", "t6", "f7", "t7"], flows: [["f6", "f7"]] },
+    ] },
+  ],
+});
+
+/* ===== 画面の移り変わり ===== */
+const screen = (id, x, y, title, lines, btn) =>
+  `<g class="scr" data-part="${id}"><rect class="win" x="${x}" y="${y}" width="230" height="170" rx="8"/>
+   <rect class="bar" x="${x + 1}" y="${y + 1}" width="228" height="28" rx="7"/>
+   <circle cx="${x + 14}" cy="${y + 15}" r="4"/><circle cx="${x + 26}" cy="${y + 15}" r="4"/><circle cx="${x + 38}" cy="${y + 15}" r="4"/>
+   <text class="tt" x="${x + 52}" y="${y + 20}">${title}</text>` +
+  lines.map((l, j) => `<text class="body" x="${x + 16}" y="${y + 58 + j * 24}">・${l}</text>`).join("") +
+  (btn ? `<rect class="btnr" x="${x + 120}" y="${y + 128}" width="96" height="28" rx="14"/><text class="bt" x="${x + 168}" y="${y + 147}">${btn}</text>` : "") +
+  `</g>`;
+SLIDES.push({
+  tab: "画面の移り変わり", title: "貸し出しシステムの画面と、画面の移り方",
+  caption: "四角が1つの画面。矢印のラベルが、次の画面へ移るときの操作。", vb: "0 0 1200 550",
+  edges: {
+    n1: { d: "M270 145 H326", label: "選ぶ", lx: 298, ly: 137, mid: true },
+    n2: { d: "M560 145 H616", label: "借りる", lx: 588, ly: 137, mid: true },
+    n3: { d: "M850 145 H906", label: "申請する", lx: 878, ly: 137, mid: true },
+    n4: { d: "M1025 230 V326", label: "自分の貸し出し", lx: 1033, ly: 285 },
+    n5: { d: "M250 415 H326", label: "承認の依頼", lx: 288, ly: 405, mid: true, note: true },
+    n6: { d: "M145 440 V530 H1025 V504", label: "返却期限の通知", lx: 560, ly: 522, note: true },
+  },
+  zones: () => "",
+  nodes: () =>
+    screen("sc-list", 40, 60, "備品の一覧", ["分類と名前で探す", "貸し出せる物だけ出る"]) +
+    screen("sc-detail", 330, 60, "備品の詳細", ["金額・置き場所・写真"], "借りる") +
+    screen("sc-apply", 620, 60, "申請の確認", ["借りる物と返却期限", "承認が要るかを表示"], "申請する") +
+    screen("sc-done", 910, 60, "申請の完了", ["今の状態", "承認待ち／受け取り待ち"]) +
+    screen("sc-approve", 330, 330, "承認の画面（上長）", ["申請した人と備品", "金額と理由"], "承認する") +
+    screen("sc-my", 910, 330, "自分の貸し出し", ["借りている物と期限", "窓口で見せるQR"], "QRを表示") +
+    box("x-chat", 40, 390, 210, 50, "チャット", "通知のリンクから開く"),
+  concerns: [
+    { title: "図の読み方", lines: [
+      { t: "この{図|ず}は、{貸|か}し{出|だ}しシステムの{画面|がめん}と、{画面|がめん}から{画面|がめん}への{移|うつ}り[方|かた]を{表|あらわ}しています。" },
+      { t: "{四角|しかく}が{一|ひと}つの{画面|がめん}で、{矢印|やじるし}のラベルが、{次|つぎ}の{画面|がめん}へ{移|うつ}るときの{操作|そうさ}です。",
+        seq: [["sc-list", "sc-detail", "sc-apply", "sc-done", "sc-approve", "sc-my"], ["n1", "n2", "n3", "n4", "n5", "n6"]] },
+    ] },
+    { title: "借りる人の画面", lines: [
+      { t: "{社員|しゃいん}は、{備品|びひん}の{一覧|いちらん}から{一|ひと}つ{選|えら}び、{詳細|しょうさい}を{見|み}てから、{借|か}りるを{押|お}します。",
+        f: ["sc-list", "n1", "sc-detail", "n2", "sc-apply"] },
+      { t: "{申請|しんせい}の{確認|かくにん}で{内容|ないよう}を{確|たし}かめて{申請|しんせい}すると、{完了|かんりょう}の{画面|がめん}に、{今|いま}の{状態|じょうたい}が{出|で}ます。",
+        f: ["sc-apply", "n3", "sc-done"] },
+      { t: "{完了|かんりょう}の{画面|がめん}から、{自分|じぶん}の{貸|か}し{出|だ}しへ{移|うつ}れます。{窓口|まどぐち}で{見|み}せる{QR|キューアール}コードも、ここに{出|で}ます。",
+        f: ["sc-done", "n4", "sc-my"] },
+    ] },
+    { title: "チャットから開く画面", lines: [
+      { t: "{上長|じょうちょう}は、チャットに{届|とど}いた{承認|しょうにん}の{依頼|いらい}から、{承認|しょうにん}の{画面|がめん}を{直接|ちょくせつ}{開|ひら}きます。",
+        f: ["x-chat", "n5", "sc-approve"] },
+      { t: "{返却|へんきゃく}{期限|きげん}の{通知|つうち}からは、{自分|じぶん}の{貸|か}し{出|だ}しの{画面|がめん}が{開|ひら}きます。",
+        f: ["x-chat", "n6", "sc-my"] },
+    ] },
+  ],
+});
+
+/* ===== 1つの画面：申請の確認 ===== */
+// 画面の部分。hl＝強調するときの枠。n＝説明の番号（画面の左の余白に出す）
+const sx = (id, n, y, h, body) =>
+  `<g class="sx" data-part="${id}"><rect class="hl" x="50" y="${y}" width="540" height="${h}" rx="8"/>
+   <circle class="no" cx="62" cy="${y + 18}" r="10"/><text class="no" x="62" y="${y + 22}">${n}</text>${body}</g>`;
+// 右の説明。番号・見出し・本文の行
+const co = (id, n, y, head, lines) =>
+  `<g class="co" data-part="${id}"><rect x="660" y="${y}" width="520" height="${42 + lines.length * 20}" rx="8"/>
+   <circle cx="684" cy="${y + 21}" r="11"/><text class="n" x="684" y="${y + 25}">${n}</text>
+   <text class="h" x="704" y="${y + 26}">${head}</text>` +
+  lines.map((l, j) => `<text x="704" y="${y + 48 + j * 20}">${l}</text>`).join("") + `</g>`;
+// 話している間だけ出す、別の場合の表示（mark と同じく、強調されていないときは見えない）
+const alt = (id, body) => `<g class="mark alt" data-part="${id}">${body}</g>`;
+const CO_Y = [30, 150, 270, 390, 510], EL_Y = [160, 268, 358, 444, 534];
+SLIDES.push({
+  tab: "申請の確認の画面", title: "申請の確認の画面で、何を出し、何を確かめるか",
+  caption: "左が画面、右の番号の説明が、画面の同じ番号の部分に対応する。行の中身は説明のための例。", vb: "0 0 1200 640",
+  edges: Object.fromEntries(CO_Y.map((cy, i) => [`e-${i + 1}`,
+    { d: `M656 ${cy + 41} C626 ${cy + 41} 632 ${EL_Y[i]} 606 ${EL_Y[i]}` }])),
+  zones: () =>
+    `<g class="wf" data-part="scr"><rect class="win" x="40" y="20" width="560" height="600" rx="10"/>
+     <rect class="bar" x="41" y="21" width="558" height="36" rx="9"/><rect class="bar" x="41" y="45" width="558" height="12"/>
+     <circle cx="60" cy="39" r="5"/><circle cx="76" cy="39" r="5"/><circle cx="92" cy="39" r="5"/>
+     <text class="tt" x="112" y="44">申請の確認</text></g>`,
+  nodes: () =>
+    sx("s-item", 1, 108, 104,
+      `<text class="lab" x="84" y="126">借りる物</text><rect class="img" x="84" y="136" width="96" height="66" rx="6"/><text class="lab" x="132" y="174" text-anchor="middle">写真</text>
+       <text class="big" x="196" y="156">プロジェクター</text><text x="196" y="178">備品番号 B012・48,000円</text><text x="196" y="198">置き場所：3階 総務の棚</text>`) +
+    sx("s-due", 2, 222, 88,
+      `<text class="lab" x="84" y="240">返却期限</text><rect class="inp" x="84" y="250" width="210" height="36" rx="6"/>
+       <text x="96" y="274">12/27（金）　　　　▼</text><text class="lab" x="306" y="274">最長で14日後まで</text>`) +
+    sx("s-purpose", 3, 318, 84,
+      `<text class="lab" x="84" y="336">利用目的（必須）</text><rect class="inp" x="84" y="346" width="490" height="36" rx="6"/>
+       <text x="96" y="370">取引先での提案に使う</text>`) +
+    sx("s-approval", 4, 410, 84,
+      `<rect class="banner" x="84" y="420" width="490" height="62" rx="8"/>
+       <text class="bh" x="100" y="445">上長の承認が要ります</text><text x="100" y="468">3万円以上のため、鈴木さん（上長）に依頼が届きます</text>`) +
+    sx("s-buttons", 5, 502, 82,
+      `<rect class="bghost" x="84" y="526" width="120" height="40" rx="20"/><text class="bt2" x="144" y="551">戻る</text>
+       <rect class="bprim" x="404" y="526" width="170" height="40" rx="20"/><text class="bt1" x="489" y="551">申請する</text>`) +
+    // 別の場合の表示：利用目的が空のとき
+    alt("v-err", `<rect class="cover" x="84" y="346" width="490" height="36" rx="6" style="stroke:#dc2626;stroke-width:2"/>
+       <text class="err" x="200" y="336">利用目的を入力してください</text>`) +
+    // 別の場合の表示：3万円未満の延長コードのとき
+    alt("v-cheap", `<rect class="cover" x="190" y="138" width="390" height="66"/>
+       <text class="big" x="196" y="156">延長コード</text><text x="196" y="178">備品番号 B031・1,200円</text><text x="196" y="198">置き場所：2階 総務の棚</text>
+       <rect class="cover" x="84" y="420" width="490" height="62" rx="8" style="fill:#f1f5f9;stroke:#94a3b8"/>
+       <text class="bh" x="100" y="445">承認は要りません</text><text x="100" y="468">申請すると、すぐ受け取り待ちになります</text>`) +
+    `<g class="mark" data-part="m-price"><rect x="190" y="163" width="190" height="22" rx="4"/></g>` +
+    `<g class="mark" data-part="m-submit"><rect x="400" y="522" width="178" height="48" rx="24"/></g>` +
+    co("c-1", 1, CO_Y[0], "借りる物", ["一覧で選んだ備品を、写真・番号・金額・置き場所つきで出す", "金額は、上長の承認が要るかどうかを決めるのに使う"]) +
+    co("c-2", 2, CO_Y[1], "返却期限", ["今日から最長14日後までの日だけを選べる", "選んだ日の前日に、チャットで通知が届く"]) +
+    co("c-3", 3, CO_Y[2], "利用目的（必須）", ["空のまま申請すると、欄が赤くなり、申請されない", "監査の担当が、操作ログと合わせて確かめる"]) +
+    co("c-4", 4, CO_Y[3], "承認のお知らせ", ["3万円以上のときだけ出る。上長の名前は社員名簿から入る", "3万円未満なら「承認は要りません」と出る"]) +
+    co("c-5", 5, CO_Y[4], "戻る・申請する", ["申請するを押すと、申請の完了の画面へ移る", "続けて2回押しても、申請は1件だけになる"]),
+  concerns: [
+    { title: "画面の見方", lines: [
+      { t: "この{図|ず}は、{画面|がめん}の{移|うつ}り{変|か}わりに{出|で}てきた、{申請|しんせい}の{確認|かくにん}の{画面|がめん}を、{詳|くわ}しく{見|み}たものです。",
+        f: ["scr", "s-item", "s-due", "s-purpose", "s-approval", "s-buttons"] },
+      { t: "{左|ひだり}が{画面|がめん}で、{右|みぎ}の{番号|ばんごう}の{説明|せつめい}が、{画面|がめん}の{同|おな}じ{番号|ばんごう}の{部分|ぶぶん}に{対応|たいおう}しています。",
+        seq: [["scr", "s-item", "c-1", "e-1"], ["scr", "s-due", "c-2", "e-2"], ["scr", "s-purpose", "c-3", "e-3"],
+              ["scr", "s-approval", "c-4", "e-4"], ["scr", "s-buttons", "c-5", "e-5"]] },
+    ] },
+    { title: "借りる物と返却期限", lines: [
+      { t: "{上|うえ}には、{一覧|いちらん}で{選|えら}んだ{備品|びひん}が、{写真|しゃしん}、{番号|ばんごう}、{金額|きんがく}、{置|お}き{場所|ばしょ}と{一緒|いっしょ}に{出|で}ます。",
+        f: ["scr", "s-item", "c-1", "e-1"] },
+      { t: "{金額|きんがく}は、{上長|じょうちょう}の{承認|しょうにん}が{要|い}るかどうかを{決|き}めるのに{使|つか}います。",
+        f: ["scr", "s-item", "m-price", "s-approval", "c-1", "c-4"] },
+      { t: "{返却|へんきゃく}{期限|きげん}は、{今日|きょう}から{最長|さいちょう}{十四日|じゅうよっか}{後|ご}までの{日|ひ}だけを{選|えら}べます。{選|えら}んだ{日|ひ}の{前日|ぜんじつ}に、チャットで{通知|つうち}が{届|とど}きます。",
+        f: ["scr", "s-due", "c-2", "e-2"] },
+    ] },
+    { title: "入力の確かめ", lines: [
+      { t: "{利用|りよう}{目的|もくてき}は{必須|ひっす}です。[空|から]のまま{申請|しんせい}しようとすると、{欄|らん}が{赤|あか}くなり、{申請|しんせい}はされません。",
+        f: ["scr", "s-purpose", "v-err", "c-3", "e-3"] },
+      { t: "{書|か}いた{利用|りよう}{目的|もくてき}は、あとで{監査|かんさ}の{担当|たんとう}が、{操作|そうさ}ログと{合|あ}わせて{確|たし}かめます。",
+        f: ["scr", "s-purpose", "c-3"] },
+    ] },
+    { title: "承認のお知らせ", lines: [
+      { t: "{三|さん}{万|まん}{円|えん}{以上|いじょう}の{備品|びひん}のときだけ、{上長|じょうちょう}の{承認|しょうにん}が{要|い}ることを、ここで{知|し}らせます。{上長|じょうちょう}の{名前|なまえ}は、{社員|しゃいん}{名簿|めいぼ}から[入|はい]ります。",
+        f: ["scr", "s-approval", "c-4", "e-4"] },
+      { t: "{延長|えんちょう}コードのような{三|さん}{万|まん}{円|えん}{未満|みまん}の{備品|びひん}なら、{承認|しょうにん}は{要|い}らず、すぐ{受|う}け{取|と}り{待|ま}ちになると{表示|ひょうじ}されます。",
+        f: ["scr", "s-item", "s-approval", "v-cheap", "c-4"] },
+    ] },
+    { title: "申請するボタン", lines: [
+      { t: "{申請|しんせい}するを{押|お}すと、{申請|しんせい}の{完了|かんりょう}の{画面|がめん}へ{移|うつ}ります。",
+        f: ["scr", "s-buttons", "m-submit", "c-5", "e-5"] },
+      { t: "{回線|かいせん}が{遅|おそ}くて{二|に}{回|かい}{押|お}してしまっても、{申請|しんせい}は{一件|いっけん}だけになるようにします。",
+        f: ["scr", "s-buttons", "m-submit", "c-5"] },
+    ] },
+  ],
+});
+
+/* ===== 状態の移り変わり ===== */
+SLIDES.push({
+  tab: "状態の移り変わり", title: "1件の貸し出しの状態の移り変わり",
+  caption: "丸い箱が状態、矢印が状態を変えるきっかけ。二重の枠は終わりの状態。", vb: "0 0 1200 660",
+  edges: {
+    "e-start":       { d: "M62 300 H86" },
+    "e-apply-ready": { d: "M250 300 H576", label: "3万円未満", lx: 380, ly: 292 },
+    "e-apply-wait":  { d: "M170 270 V170 H326", label: "3万円以上", lx: 180, ly: 160 },
+    "e-wait-ready":  { d: "M490 170 H665 V266", label: "上長が承認", lx: 540, ly: 162 },
+    "e-wait-reject": { d: "M410 140 V84", label: "上長が却下", lx: 418, ly: 118 },
+    "e-ready-lent":  { d: "M750 300 H836", label: "窓口でQR", lx: 758, ly: 292 },
+    "e-ready-cancel": { d: "M665 330 V466", label: "7日受け取らない", lx: 673, ly: 405 },
+    "e-lent-done":   { d: "M990 300 H1036", label: "返却", lx: 996, ly: 292 },
+    "e-lent-late":   { d: "M915 330 V466", label: "期限を過ぎる", lx: 923, ly: 405 },
+    "e-late-done":   { d: "M990 500 H1110 V334", label: "返却", lx: 1040, ly: 492 },
+    "e-late-notify": { d: "M915 530 V586", label: "督促（毎朝）", lx: 923, ly: 563, note: true },
+  },
+  zones: () => "",
+  nodes: () =>
+    `<g class="start" data-part="start"><circle cx="50" cy="300" r="10"/></g>` +
+    state("st-apply", 90, 270, 160, 60, "申請済み") +
+    state("st-wait", 330, 140, 160, 60, "承認待ち") +
+    state("st-reject", 330, 24, 160, 56, "却下", true) +
+    state("st-ready", 580, 270, 170, 60, "受け取り待ち") +
+    state("st-cancel", 580, 470, 170, 60, "取り消し", true) +
+    state("st-lent", 840, 270, 150, 60, "貸出中") +
+    state("st-late", 840, 470, 150, 60, "延滞") +
+    state("st-done", 1040, 270, 140, 60, "返却済み", true) +
+    box("x-chat", 840, 590, 150, 44, "チャット") +
+    `<g data-part="legend"><text class="legend" x="20" y="650">二重の枠：終わりの状態</text></g>`,
+  concerns: [
+    { title: "状態の全体", lines: [
+      { t: "この{図|ず}は、{一件|いっけん}の{貸|か}し{出|だ}しが、どんな{状態|じょうたい}を{通|とお}って{終|お}わるかを{表|あらわ}しています。" },
+      { t: "{丸|まる}い{箱|はこ}が{状態|じょうたい}で、{矢印|やじるし}が、{状態|じょうたい}を{変|か}えるきっかけです。",
+        seq: [["st-apply", "st-wait", "st-reject", "st-ready", "st-cancel", "st-lent", "st-late", "st-done"],
+              ["e-apply-ready", "e-apply-wait", "e-wait-ready", "e-wait-reject", "e-ready-lent", "e-ready-cancel", "e-lent-done", "e-lent-late", "e-late-done"]] },
+    ] },
+    { title: "ふつうの流れ", lines: [
+      { t: "{三|さん}{万|まん}{円|えん}{未満|みまん}の{備品|びひん}は、{申請|しんせい}するとすぐ、{受|う}け{取|と}り{待|ま}ちになります。",
+        f: ["start", "e-start", "st-apply", "e-apply-ready", "st-ready"] },
+      { t: "{窓口|まどぐち}で{QR|キューアール}コードを{見|み}せると{貸出|かしだし}{中|ちゅう}になり、{返|かえ}すと{返却|へんきゃく}{済|ず}みで{終|お}わります。",
+        f: ["st-ready", "e-ready-lent", "st-lent", "e-lent-done", "st-done"] },
+    ] },
+    { title: "承認の分かれ道", lines: [
+      { t: "{三|さん}{万|まん}{円|えん}{以上|いじょう}の{備品|びひん}は、いったん{承認|しょうにん}{待|ま}ちになります。",
+        f: ["st-apply", "e-apply-wait", "st-wait"] },
+      { t: "{上長|じょうちょう}が{承認|しょうにん}すると{受|う}け{取|と}り{待|ま}ちへ{進|すす}み、{却下|きゃっか}すると、そこで{終|お}わります。",
+        f: ["st-wait", "e-wait-ready", "st-ready", "e-wait-reject", "st-reject"] },
+    ] },
+    { title: "期限と取り消し", lines: [
+      { t: "{受|う}け{取|と}り{待|ま}ちのまま{七日|なのか}たつと、{申請|しんせい}は{自動|じどう}で{取|と}り{消|け}されます。",
+        f: ["st-ready", "e-ready-cancel", "st-cancel"] },
+      { t: "{返却|へんきゃく}{期限|きげん}を{過|す}ぎると{延滞|えんたい}になり、{毎朝|まいあさ}チャットで{督促|とくそく}が{届|とど}きます。",
+        f: ["st-lent", "e-lent-late", "st-late", "e-late-notify", "x-chat"], flows: [["e-late-notify"]] },
+      { t: "{延滞|えんたい}していても、{返却|へんきゃく}すれば{返却|へんきゃく}{済|ず}みになります。",
+        f: ["st-late", "e-late-done", "st-done"] },
+    ] },
+  ],
+});
+
+/* ===== システム構成 ===== */
+SLIDES.push({
+  tab: "システム構成", title: "貸し出しシステムの構成",
+  caption: "左が使う人と端末、真ん中が今回作る貸し出しシステム、右がつながる外の仕組み。", vb: "0 -26 1200 786",
+  edges: {
+    "e-emp-web":   { d: "M114 110 H225 V161", label: "申請・返却の操作", lx: 122, ly: 102 },
+    "e-boss-web":  { d: "M114 270 H225 V233", label: "承認の操作", lx: 122, ly: 262 },
+    "e-desk-tab":  { d: "M114 432 H156" },
+    "e-web-api":   { d: "M290 197 H436", label: "申請（HTTPS）", lx: 298, ly: 189 },
+    "e-tab-api":   { d: "M290 432 H390 V215 H436", label: "QRの番号", lx: 300, ly: 424 },
+    "e-api-db":    { d: "M560 229 V326", label: "申請の保存", lx: 568, ly: 282 },
+    "e-hr-batch":  { d: "M1050 436 V492 H864", label: "名簿のCSV（毎朝6時）", lx: 896, ly: 516 },
+    "e-batch-db":  { d: "M700 460 V362 H684", label: "名簿", lx: 708, ly: 430 },
+    "e-batch-chat": { d: "M820 460 V118 H936", label: "通知（期限の前日）", lx: 828, ly: 300, note: true },
+    "e-chat-emp":  { d: "M1160 118 H1185 V-6 H240 V60 H90 V79", label: "通知", lx: 600, ly: -12, note: true },
+    "e-db-keiri":  { d: "M470 394 V570 H120 V629", label: "貸し出し一覧のCSV（月末）", lx: 130, ly: 562 },
+    "e-keiri-ledger": { d: "M146 668 H196", label: "書き写す", lx: 146, ly: 660 },
+  },
+  zones: () => zone("z-user", 20, 20, 300, 520, "使う人と端末（3）") + zone("z-app", 340, 20, 540, 520, "貸し出しシステム（今回作る）") +
+    zone("z-ext", 920, 20, 260, 520, "つながる外の仕組み（2）") + zone("z-keep", 20, 600, 1160, 130, "変えない所"),
+  nodes: () =>
+    person("p-emp", 90, 110, "社員") + person("p-boss", 90, 270, "上長") + person("p-desk", 90, 432, "総務の窓口") +
+    box("b-web", 160, 165, 130, 64, "貸し出し画面", "ブラウザ") +
+    box("b-tab", 160, 400, 130, 64, "窓口の端末", "QRを読み取る") +
+    box("c-api", 440, 165, 240, 64, "アプリサーバー", "申請・承認・受け取り", "comp") +
+    box("c-db", 440, 330, 240, 64, "データベース", "備品・貸し出し・操作ログ", "comp") +
+    box("c-batch", 620, 460, 240, 64, "バッチ", "名簿の取り込み・期限の確認", "comp") +
+    box("x-chat", 940, 90, 220, 56, "チャット", "通知を届ける") +
+    box("x-hr", 940, 380, 220, 56, "人事システム", "社員名簿") +
+    person("p-keiri", 120, 668, "経理") +
+    box("x-ledger", 200, 646, 200, 44, "資産台帳（今のまま）", "", "keep") +
+    `<g data-part="legend"><text class="legend" x="20" y="752">太い枠：今回作る部品　点線の箱：今回は変えない所</text></g>`,
+  concerns: [
+    { title: "構成の全体", lines: [
+      { t: "この{図|ず}は、{貸|か}し{出|だ}しシステムが、どんな{部品|ぶひん}で{動|うご}くかを{表|あらわ}した{構成|こうせい}{図|ず}です。" },
+      { t: "{左|ひだり}が{使|つか}う{人|ひと}と{端末|たんまつ}、{真|ま}ん{中|なか}が{今回|こんかい}{作|つく}る{貸|か}し{出|だ}しシステム、{右|みぎ}がつながる[外|そと]の{仕組|しく}みです。",
+        seq: [["z-user", "p-emp", "p-boss", "p-desk", "b-web", "b-tab"], ["z-app", "c-api", "c-db", "c-batch"], ["z-ext", "x-hr", "x-chat"]] },
+    ] },
+    { title: "画面からデータベースまで", lines: [
+      { t: "{社員|しゃいん}と{上長|じょうちょう}は、{同|おな}じ{貸|か}し{出|だ}し{画面|がめん}を、ブラウザで{使|つか}います。",
+        f: ["p-emp", "p-boss", "e-emp-web", "e-boss-web", "b-web"], flows: [["e-emp-web"], ["e-boss-web"]] },
+      { t: "{画面|がめん}からの{操作|そうさ}は、アプリサーバーが{受|う}け{取|と}り、データベースに{書|か}き{込|こ}みます。",
+        f: ["b-web", "e-web-api", "c-api", "e-api-db", "c-db"], flows: [["e-web-api", "e-api-db"]] },
+      { t: "{窓口|まどぐち}の{端末|たんまつ}は、{QR|キューアール}コードを{読|よ}み{取|と}って、{受|う}け{取|と}りと{返却|へんきゃく}を{記録|きろく}します。",
+        f: ["p-desk", "e-desk-tab", "b-tab", "e-tab-api", "c-api"], flows: [["e-tab-api"]] },
+    ] },
+    { title: "バッチと外の仕組み", lines: [
+      { t: "バッチは{毎朝|まいあさ}{六|ろく}{時|じ}に、{人事|じんじ}システムから{名簿|めいぼ}を{受|う}け{取|と}り、データベースを{更新|こうしん}します。",
+        f: ["x-hr", "e-hr-batch", "c-batch", "e-batch-db", "c-db"], flows: [["e-hr-batch", "e-batch-db"]] },
+      { t: "{同|おな}じバッチが、{返却|へんきゃく}{期限|きげん}の{前日|ぜんじつ}の{貸|か}し{出|だ}しを{探|さが}して、チャットで{本人|ほんにん}に{通知|つうち}します。",
+        f: ["c-batch", "e-batch-chat", "x-chat", "e-chat-emp", "p-emp"], flows: [["e-batch-chat", "e-chat-emp"]] },
+    ] },
+    { title: "変えない所", lines: [
+      { t: "{月末|げつまつ}には、データベースから{貸|か}し{出|だ}し{一覧|いちらん}の{CSV|シーエスブイ}を{書|か}き{出|だ}し、{経理|けいり}が{資産|しさん}{台帳|だいちょう}に{書|か}き{写|うつ}します。",
+        f: ["c-db", "e-db-keiri", "p-keiri", "e-keiri-ledger", "x-ledger"], flows: [["e-db-keiri"]] },
+      { t: "{資産|しさん}{台帳|だいちょう}は{今|いま}のままなので、システムからは{直接|ちょくせつ}つなぎません。", f: ["x-ledger", "legend", "z-keep"] },
+    ] },
+  ],
+});
+
+/* ===== 申請のやり取り ===== */
+const X = { emp: 110, web: 360, api: 620, db: 880, chat: 1100 };
+SLIDES.push({
+  tab: "申請のやり取り", title: "申請してから画面に結果が出るまでのやり取り",
+  caption: "縦の線が登場する部品。上から下へ時間が進む。点線の矢印は返事。", vb: "0 0 1200 600",
+  edges: {
+    m1: msg(X.emp, X.web, 150, "選んだ備品と返却期限"),
+    m2: msg(X.web, X.api, 200, "申請"),
+    m3: msg(X.api, X.db, 250, "社員番号（所属と上長の問い合わせ）"),
+    m4: msg(X.db, X.api, 300, "所属と上長", { ret: true }),
+    m5: msg(X.api, X.db, 350, "保存する申請"),
+    m6: msg(X.api, X.chat, 430, "承認の依頼（上長あて）", { note: true }),
+    m7: msg(X.api, X.web, 500, "受け付けた結果", { ret: true }),
+    m8: msg(X.web, X.emp, 550, "今の状態", { ret: true }),
+  },
+  zones: () =>
+    life("lf-emp", X.emp, "社員", 580, true) + life("lf-web", X.web, "貸し出し画面", 580) +
+    life("lf-api", X.api, "アプリサーバー", 580) + life("lf-db", X.db, "データベース", 580) +
+    life("lf-chat", X.chat, "チャット", 580) +
+    frameBox("fr-big", 590, 386, 590, 64, "3万円以上のときだけ"),
+  nodes: () => "",
+  concerns: [
+    { title: "やり取りの全体", lines: [
+      { t: "この{図|ず}は、{社員|しゃいん}が{申請|しんせい}してから、{画面|がめん}に{結果|けっか}が{出|で}るまでのやり{取|と}りを、{順番|じゅんばん}に{表|あらわ}しています。",
+        flows: [["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"]] },
+      { t: "{縦|たて}の{線|せん}が{登場|とうじょう}する{部品|ぶひん}で、{上|うえ}から{下|した}へ、{時間|じかん}が{進|すす}みます。",
+        seq: [["lf-emp"], ["lf-web"], ["lf-api"], ["lf-db"], ["lf-chat"]] },
+    ] },
+    { title: "申請を受け付けるまで", lines: [
+      { t: "{社員|しゃいん}が{画面|がめん}で{備品|びひん}を{選|えら}んで{申請|しんせい}すると、{画面|がめん}がアプリサーバーに{申請|しんせい}を{送|おく}ります。",
+        f: ["lf-emp", "lf-web", "lf-api", "m1", "m2"], flows: [["m1", "m2"]] },
+      { t: "アプリサーバーは、データベースで、{社員|しゃいん}の{所属|しょぞく}と{上長|じょうちょう}を{調|しら}べます。",
+        f: ["lf-api", "lf-db", "m3", "m4"], flows: [["m3", "m4"]] },
+    ] },
+    { title: "保存と通知", lines: [
+      { t: "{申請|しんせい}はデータベースに{保存|ほぞん}され、{三|さん}{万|まん}{円|えん}{以上|いじょう}なら{承認|しょうにん}{待|ま}ち、{未満|みまん}なら{受|う}け{取|と}り{待|ま}ちになります。",
+        f: ["lf-api", "lf-db", "m5"], flows: [["m5"]] },
+      { t: "{三|さん}{万|まん}{円|えん}{以上|いじょう}のときだけ、{上長|じょうちょう}にチャットで{承認|しょうにん}の{依頼|いらい}が{届|とど}きます。",
+        f: ["fr-big", "lf-api", "lf-chat", "m6"], flows: [["m6"]] },
+    ] },
+    { title: "画面への返事", lines: [
+      { t: "{最後|さいご}に、{画面|がめん}へ{受|う}け{付|つ}けましたと{返|かえ}し、{社員|しゃいん}の{画面|がめん}に{今|いま}の{状態|じょうたい}が{表示|ひょうじ}されます。",
+        f: ["lf-emp", "lf-web", "lf-api", "m7", "m8"], flows: [["m7", "m8"]] },
+    ] },
+  ],
+});
+
+/* ===== データの関係 ===== */
+// 表。cols＝[列名, 幅]、rows＝[行のid, セルの文字]。行ごとに部品にして、行単位で濃くできるようにする
+function table(id, x, y, title, cols, rows, kind = "") {
+  const RH = 28, TH = 30, CH = 26, W = cols.reduce((a, c) => a + c[1], 0), cx = [];
+  cols.reduce((a, c) => (cx.push(a), a + c[1]), x);
+  const rowY = j => y + TH + CH + j * RH;
+  let s = `<g class="tbl ${kind}" data-part="${id}"><rect class="frame" x="${x}" y="${y}" width="${W}" height="${TH + CH + rows.length * RH}" rx="6"/>
+    <rect class="title" x="${x}" y="${y}" width="${W}" height="${TH}" rx="6"/><rect class="title" x="${x}" y="${y + TH - 8}" width="${W}" height="8"/>
+    <text class="tt" x="${x + 12}" y="${y + 20}">${title}</text>
+    <rect class="colh" x="${x + 1}" y="${y + TH}" width="${W - 2}" height="${CH}"/>` +
+    cols.map((c, i) => `<text class="ch" x="${cx[i] + 8}" y="${y + TH + 17}">${c[0]}</text>`).join("") + `</g>`;
+  rows.forEach(([rid, cells], j) => {
+    s += `<g class="trow" data-part="${rid}"><rect class="rbg" x="${x + 2}" y="${rowY(j) + 1}" width="${W - 4}" height="${RH - 2}"/>` +
+      (j ? `<line x1="${x + 6}" y1="${rowY(j)}" x2="${x + W - 6}" y2="${rowY(j)}"/>` : "") +
+      cells.map((c, i) => `<text x="${cx[i] + 8}" y="${rowY(j) + 19}">${c}</text>`).join("") + `</g>`;
+  });
+  const cell = (rid, i) => { const j = rows.findIndex(r => r[0] === rid); return { x: cx[i], y: rowY(j), w: cols[i][1], h: RH }; };
+  return { svg: s, cell };
+}
+// 矢印の端に付ける、つながる行の数の印（1・多）。印は矢印と同じ部品として濃くなる
+const card = (part, x, y, text) => { const w = 14 + text.length * 11;
+  return `<g class="card" data-part="${part}"><rect x="${x - w / 2}" y="${y - 10}" width="${w}" height="20" rx="10"/><text x="${x}" y="${y + 5}">${text}</text></g>`; };
+// セルを囲む青い枠。文が話しているセルだけに出る
+const mark = (id, c) => `<g class="mark" data-part="${id}"><rect x="${c.x + 2}" y="${c.y + 2}" width="${c.w - 4}" height="${c.h - 4}" rx="4"/></g>`;
+const T = {
+  led: table("t-led", 20, 210, "紙の台帳（今）", [["日付", 56], ["名前", 56], ["所属", 66], ["備品", 112], ["金額", 90]], [
+    ["led1", ["12/3", "山田", "営業部", "延長コード", "1,200円"]],
+    ["led2", ["12/5", "佐藤", "開発部", "延長コード", "1,200円"]],
+    ["led3", ["12/20", "山田", "営業部", "プロジェクター", "48,000円"]]], "paper"),
+  emp: table("t-emp", 480, 20, "社員", [["社員番号", 80], ["名前", 70], ["所属", 80], ["上長", 80]], [
+    ["S001", ["S001", "山田", "営業部", "S010"]], ["S002", ["S002", "佐藤", "開発部", "S020"]], ["S010", ["S010", "鈴木", "営業部", "S030"]]]),
+  loan: table("t-loan", 480, 210, "貸し出し", [["番号", 60], ["社員番号", 80], ["備品番号", 80], ["状態", 100], ["返却期限", 80]], [
+    ["L105", ["L105", "S001", "B012", "貸出中", "12/27"]], ["L106", ["L106", "S002", "B031", "受け取り待ち", "12/24"]],
+    ["L107", ["L107", "S001", "B031", "返却済み", "12/10"]]]),
+  item: table("t-item", 480, 400, "備品", [["備品番号", 80], ["名前", 120], ["金額", 90]], [
+    ["B012", ["B012", "プロジェクター", "48,000円"]], ["B031", ["B031", "延長コード", "1,200円"]], ["B044", ["B044", "ノートPC", "160,000円"]]]),
+  appr: table("t-appr", 900, 20, "承認", [["貸し出し番号", 100], ["承認した人", 90], ["結果", 60]], [["a-L105", ["L105", "S010", "承認"]]]),
+  log: table("t-log", 870, 400, "操作ログ", [["日時", 110], ["誰が", 60], ["何をした", 140]], [
+    ["g1", ["12/20 9:02", "S001", "L105を申請"]], ["g2", ["12/20 10:15", "S010", "L105を承認"]], ["g3", ["12/20 13:40", "S050", "L105を渡した"]]]),
+};
+const C = (t, r, i) => T[t].cell(r, i);
+const MARKS = {
+  "m-led-n1": C("led", "led1", 1), "m-led-d1": C("led", "led1", 2), "m-led-n3": C("led", "led3", 1), "m-led-d3": C("led", "led3", 2),
+  "m-led-i1": C("led", "led1", 3), "m-led-p1": C("led", "led1", 4), "m-led-i2": C("led", "led2", 3), "m-led-p2": C("led", "led2", 4),
+  "m-L105-no": C("loan", "L105", 0), "m-L105-emp": C("loan", "L105", 1), "m-L107-emp": C("loan", "L107", 1),
+  "m-L105-item": C("loan", "L105", 2), "m-L106-item": C("loan", "L106", 2), "m-L107-item": C("loan", "L107", 2), "m-B031-id": C("item", "B031", 0),
+  "m-S001-id": C("emp", "S001", 0), "m-S001-dept": C("emp", "S001", 2), "m-S001-boss": C("emp", "S001", 3), "m-S010-id": C("emp", "S010", 0),
+  "m-B012-id": C("item", "B012", 0), "m-B031-price": C("item", "B031", 2), "m-a-L105": C("appr", "a-L105", 1), "m-a-L105-no": C("appr", "a-L105", 0),
+};
+SLIDES.push({
+  tab: "データの関係", title: "システムが覚えておくデータと、そのつながり",
+  caption: "左が今の紙の台帳、右がシステムの表。表の行は説明のための例。矢印が表どうしをつなぐ番号の列、1・多がつながる行の数。", vb: "0 0 1200 565",
+  edges: {
+    "e-split": { d: "M414 280 H476", label: "分ける", lx: 445, ly: 270, mid: true },
+    // 表どうしのつながり。止まっている状態でも、どの列でつながるかがわかるように、いつも描く
+    "r-emp":  { d: "M580 208 C580 186 520 186 520 164", label: "社員番号でつなぐ", lx: 604, ly: 190 },
+    "r-item": { d: "M660 352 C660 378 520 374 520 396", label: "備品番号でつなぐ", lx: 690, ly: 380 },
+    "r-appr": { d: "M882 236 C950 236 950 170 950 108", label: "貸し出し番号でつなぐ", lx: 958, ly: 176 },
+    // 1つの行から、つながる何行もへ広がる線。文が話しているときだけ、点線で出る。表の外側を回して、文字と重ねない
+    "f-L105": { d: "M794 92 C885 92 915 280 886 280", link: true },
+    "f-L107": { d: "M794 98 C905 98 940 336 886 336", link: true, label: "S001", lx: 924, ly: 222 },
+    "g-L106": { d: "M476 498 C440 498 440 308 476 308", link: true, label: "B031", lx: 404, ly: 408 },
+    "g-L107": { d: "M476 498 C452 498 452 336 476 336", link: true },
+    // 上長の列から、同じ社員の表の別の行をたどる線。文が話しているときだけ、点線で出る
+    k6: { d: "M794 90 C850 90 850 146 798 146", link: true, label: "S010", lx: 852, ly: 122 },
+  },
+  zones: () => Object.values(T).map(t => t.svg).join(""),
+  nodes: () => Object.entries(MARKS).map(([id, c]) => mark(id, c)).join("") +
+    card("r-emp", 500, 176, "1") + card("r-emp", 562, 198, "多") +
+    card("r-item", 640, 368, "多") + card("r-item", 500, 384, "1") +
+    card("r-appr", 900, 222, "1") + card("r-appr", 976, 130, "0か1") +
+    `<g data-part="legend"><text class="legend" x="20" y="552">1・多：矢印の両端の表で、つながる行の数（社員の1行に、貸し出しの何行もがつながる）</text></g>`,
+  concerns: [
+    { title: "紙の台帳の困り事", lines: [
+      { t: "{左|ひだり}は、{今|いま}の{紙|かみ}の{台帳|だいちょう}です。{借|か}りるたびに、{一行|いちぎょう}ずつ{書|か}き{足|た}しています。",
+        f: ["t-led", "led1", "led2", "led3"] },
+      { t: "{山田|やまだ}さんが{二|に}{回|かい}{借|か}りると、{名前|なまえ}と{所属|しょぞく}も、{二|に}{回|かい}{書|か}くことになります。",
+        f: ["t-led", "led1", "led3", "m-led-n1", "m-led-d1", "m-led-n3", "m-led-d3"] },
+      { t: "{延長|えんちょう}コードの{金額|きんがく}も{借|か}りるたびに{書|か}くので、{書|か}き[間違|まちが]えると、{行|ぎょう}によって{金額|きんがく}が{違|ちが}ってしまいます。",
+        f: ["t-led", "led1", "led2", "m-led-i1", "m-led-p1", "m-led-i2", "m-led-p2"] },
+    ] },
+    { title: "表に分けて、番号でつなぐ", lines: [
+      { t: "システムでは、これを、{社員|しゃいん}、{備品|びひん}、{貸|か}し{出|だ}しの、{三|みっ}つの[表|ひょう]に{分|わ}けます。",
+        f: ["t-led", "led1", "led2", "led3", "e-split", "t-emp", "S001", "S002", "S010", "t-item", "B012", "B031", "B044", "t-loan", "L105", "L106", "L107"] },
+      { t: "{三|みっ}つの[表|ひょう]は、{社員|しゃいん}{番号|ばんごう}と{備品|びひん}{番号|ばんごう}でつながっています。",
+        f: ["t-emp", "S001", "S002", "S010", "t-item", "B012", "B031", "B044", "t-loan", "L105", "L106", "L107", "r-emp", "r-item"],
+        flows: [["r-emp"], ["r-item"]] },
+      { t: "{貸|か}し{出|だ}しの[表|ひょう]の{一行|いちぎょう}が、{一回|いっかい}の{貸|か}し{出|だ}しです。{名前|なまえ}の{代|か}わりに、{社員|しゃいん}{番号|ばんごう}だけを{書|か}きます。",
+        f: ["t-loan", "L105", "m-L105-emp"] },
+      { t: "{L105|エルひゃくご}の{行|ぎょう}の[S001|エスゼロゼロイチ]から、{社員|しゃいん}の[表|ひょう]をたどると、{営業|えいぎょう}{部|ぶ}の{山田|やまだ}さんだとわかります。",
+        f: ["t-loan", "L105", "m-L105-emp", "r-emp", "t-emp", "S001", "m-S001-id"], flows: [["r-emp"]] },
+      { t: "{備品|びひん}{番号|ばんごう}の[B012|ビーゼロイチニ]からは、{四|よん}{万|まん}{八千|はっせん}{円|えん}のプロジェクターだとわかります。",
+        f: ["t-loan", "L105", "m-L105-item", "r-item", "t-item", "B012", "m-B012-id"], flows: [["r-item"]] },
+    ] },
+    { title: "1対多のつながり", lines: [
+      { t: "{矢印|やじるし}の{両端|りょうたん}の、{1|いち}と{多|た}の{印|しるし}は、つながる{行|ぎょう}の{数|かず}を{表|あらわ}します。",
+        f: ["r-emp", "r-item", "legend", "t-emp", "t-item", "t-loan", "S001", "S002", "S010", "B012", "B031", "B044", "L105", "L106", "L107"] },
+      { t: "{社員|しゃいん}の[表|ひょう]の{一行|いちぎょう}には、{貸|か}し{出|だ}しの[表|ひょう]の[何|なん][行|ぎょう]もがつながります。[S001|エスゼロゼロイチ]の{山田|やまだ}さんの{一行|いちぎょう}には、{L105|エルひゃくご}と{L107|エルひゃくなな}の{二|に}{行|ぎょう}です。",
+        f: ["r-emp", "t-emp", "S001", "m-S001-id", "t-loan", "L105", "L107", "m-L105-emp", "m-L107-emp", "f-L105", "f-L107"],
+        flows: [["f-L105"], ["f-L107"]] },
+      { t: "{備品|びひん}も{同|おな}じで、[B031|ビーゼロサンイチ]の{延長|えんちょう}コードの{一行|いちぎょう}に、{L106|エルひゃくろく}と{L107|エルひゃくなな}の{二|に}{行|ぎょう}がつながります。",
+        f: ["r-item", "t-item", "B031", "m-B031-id", "t-loan", "L106", "L107", "m-L106-item", "m-L107-item", "g-L106", "g-L107"],
+        flows: [["g-L106"], ["g-L107"]] },
+      { t: "{反対|はんたい}に、{貸|か}し{出|だ}しの{一行|いちぎょう}から{見|み}ると、つながる{社員|しゃいん}と{備品|びひん}は、{一|ひと}つずつです。",
+        f: ["r-emp", "r-item", "t-loan", "L105", "m-L105-emp", "m-L105-item", "t-emp", "S001", "m-S001-id", "t-item", "B012", "m-B012-id"],
+        flows: [["r-emp"], ["r-item"]] },
+    ] },
+    { title: "分けると何が良いか", lines: [
+      { t: "{山田|やまだ}さんの{貸|か}し{出|だ}しは{二|に}{件|けん}ありますが、{名前|なまえ}と{所属|しょぞく}は、{社員|しゃいん}の[表|ひょう]に{一回|いっかい}だけ{書|か}きます。",
+        f: ["t-loan", "L105", "L107", "m-L105-emp", "m-L107-emp", "r-emp", "f-L105", "f-L107", "t-emp", "S001", "m-S001-id"], flows: [["f-L105"], ["f-L107"]] },
+      { t: "{異動|いどう}したときも、{直|なお}すのは{社員|しゃいん}の[表|ひょう]の[一|いっ]か[所|しょ]だけで、{貸|か}し{出|だ}しの[表|ひょう]は{直|なお}しません。",
+        f: ["t-emp", "S001", "m-S001-dept"] },
+      { t: "{上長|じょうちょう}の{列|れつ}も{社員|しゃいん}{番号|ばんごう}なので、{山田|やまだ}さんの{申請|しんせい}を{承認|しょうにん}するのは、[S010|エスゼロイチゼロ]の{鈴木|すずき}さんだとわかります。",
+        f: ["t-emp", "S001", "S010", "m-S001-boss", "m-S010-id", "k6"], flows: [["k6"]] },
+    ] },
+    { title: "承認と操作ログ", lines: [
+      { t: "{承認|しょうにん}の[表|ひょう]には、{三|さん}{万|まん}{円|えん}{以上|いじょう}の{貸|か}し{出|だ}しの{行|ぎょう}だけがあります。{一件|いっけん}の{貸|か}し{出|だ}しに{付|つ}く{承認|しょうにん}は、{多|おお}くても{一|ひと}つです。プロジェクターの{L105|エルひゃくご}には、{鈴木|すずき}さんの{承認|しょうにん}が{付|つ}いています。",
+        f: ["t-loan", "L105", "m-L105-no", "r-appr", "t-appr", "a-L105", "m-a-L105-no", "m-a-L105"], flows: [["r-appr"]] },
+      { t: "{千|せん}{二|に}{百|ひゃく}{円|えん}の{延長|えんちょう}コードを{借|か}りた{L106|エルひゃくろく}には、{承認|しょうにん}の{行|ぎょう}がありません。",
+        f: ["t-loan", "L106", "m-L106-item", "t-item", "B031", "m-B031-price", "t-appr"] },
+      { t: "{操作|そうさ}ログには、{誰|だれ}が、いつ、{何|なに}をしたかを、{一行|いちぎょう}ずつ{足|た}していきます。{書|か}き{換|か}えたり{消|け}したりはしません。",
+        seq: [["t-log", "g1"], ["t-log", "g1", "g2"], ["t-log", "g1", "g2", "g3"]] },
+    ] },
+  ],
+});
+
+/* ---------- 台本のルビ ----------
+  台本の文は、ルビを {字|よみ}（表示だけ）と [字|よみ]（読み上げでも読みを使う）で書く。
+  [ ] にするのは、Microsoft の日本語の声（Haruka・Ayumi・Sayaka・Ichiro）が誤って読んだ語だけ。
+  すべてを読みに置き換えると、文の抑揚まで変わってしまうため。
+  l.t＝ルビを外した文、l.html＝ルビ付きの表示、l.say＝[ ] を読みに置き換えた読み上げ用の文 */
+const kata = s => s.replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+function readings(l) {
+  const src = l.t;
+  l.t = src.replace(/[{\[]([^|]*)\|[^}\]]*[}\]]/g, "$1");
+  l.html = src.replace(/[{\[]([^|]*)\|([^}\]]*)[}\]]/g, "<ruby>$1<rt>$2</rt></ruby>");
+  l.say = src.replace(/\[([^|]*)\|([^\]]*)\]/g, (_, a, b) => kata(b)).replace(/\{([^|]*)\|[^}]*\}/g, "$1");
+}
+
+/* ---------- 全スライドを上から順に並べる ---------- */
+const slidesEl = document.getElementById("slides");
+const LINES = [];
+slidesEl.innerHTML = SLIDES.map((S, k) => `<div class="layout" data-slide="${k}">
+  <section class="figcard"><h2>${k + 1}. ${S.title}</h2><p class="caption">${S.caption}</p>
+    <svg viewBox="${S.vb}" role="img" aria-label="${S.title}"></svg></section>
+  <aside class="scripts" aria-label="台本：${S.tab}"></aside></div>`).join("");
+SLIDES.forEach((S, k) => {
+  S.row = slidesEl.querySelector(`[data-slide="${k}"]`);
+  S.svg = S.row.querySelector("svg"); S.scripts = S.row.querySelector(".scripts");
+  let s = `<defs><marker id="arr-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M0 0L10 5L0 10z" fill="#94a3b8"/></marker></defs>` + S.zones();
+  for (const [id, e] of Object.entries(S.edges)) {
+    s += `<g class="edge${e.ret ? " ret" : ""}${e.link ? " link" : ""}" data-part="${id}"><path id="p-${k}-${id}" d="${e.d}"${e.link ? "" : ` marker-end="url(#arr-${k})"`}/>` +
+      (e.label ? `<text x="${e.lx}" y="${e.ly}"${e.mid ? ' text-anchor="middle"' : ""}>${e.label}</text>` : "") + `</g>`;
+  }
+  S.svg.innerHTML = s + S.nodes() + `<g class="tokens"></g>`;
+  S.tokens = S.svg.querySelector(".tokens"); S.pool = []; S.path = {}; S.pathLen = {}; S.focusKey = "#";
+  for (const id of Object.keys(S.edges)) {
+    S.path[id] = document.getElementById(`p-${k}-${id}`); S.pathLen[id] = S.path[id].getTotalLength();
+  }
+  // 文を全スライド通しで一列に並べる。d0＝音声なしのときの文の長さ（秒）
+  let html = `<div class="head"><h2 data-whole="${k}">台本：${k + 1}. ${S.tab}</h2><button class="btn ghost clear" data-clear>✕ 強調を解除</button></div>`;
+  // 各段の最初は「図の全体」。読み上げはせず、図を強調も点もない普通の状態で少し見せてから、最初の文へ進む
+  const whole = { t: "図の全体", whole: true, i: LINES.length };
+  LINES.push(Object.assign(whole, { k, ci: -1, li: 0, d0: 2 }));
+  html += `<button class="ln whole" data-i="${whole.i}"><span class="tag">図の全体</span>強調なしで図を見る</button>`;
+  S.concerns.forEach((c, ci) => {
+    const from = LINES.length;
+    c.lines.forEach((l, li) => { l.i = LINES.length; readings(l); LINES.push(Object.assign(l, { k, ci, li, d0: Math.max(3, l.t.length * 0.14 + 0.8) })); });
+    html += `<div class="sec" data-sec="${k}-${ci}">
+      <div class="shead"><h3>${ci + 1}. ${c.title}</h3>
+        <button class="btn ghost small" data-from="${from}">▶ ここから聞く</button></div>` +
+      c.lines.map(l => `<button class="ln" data-i="${l.i}">${l.html}</button>`).join("") + `</div>`;
+  });
+  S.scripts.innerHTML = html;
+});
+
+/* ---------- 運ばれる物を表す点 ----------
+  点は、データ・依頼・通知などが運ばれる矢印の上だけを流す。何も運ばない矢印には流さない。
+  何が運ばれるかは、その矢印のラベルに書く（点そのものには文字を入れない）。 */
+const V = 260;                       // 点の速さ（px/秒、1倍のとき）
+const SVGNS = "http://www.w3.org/2000/svg";
+function drawTokens(S, chains, tl) {
+  let n = 0;
+  for (const ch of chains) {
+    const chain = ch;
+    const lens = chain.map(id => S.pathLen[id]), total = lens.reduce((a, b) => a + b, 0);
+    // 短い矢印でも点を目で追えるよう、1回の移動に最低1.1秒かける。終点に着いたら少し間を置いて、また始点から
+    const dur = Math.max(total / V, 1.1), cycle = dur + 0.6;
+    let x = ((tl % cycle) + cycle) % cycle / dur * total;
+    if (x > total) continue;
+    const pos = x / total;
+    let j = 0;
+    while (j < chain.length - 1 && x > lens[j]) { x -= lens[j]; j++; }
+    const p = S.path[chain[j]].getPointAtLength(Math.min(x, lens[j]));
+    const c = S.pool[n] || (S.pool[n] = S.tokens.appendChild(document.createElementNS(SVGNS, "circle")));
+    c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); c.setAttribute("r", 7);
+    c.setAttribute("class", "tk" + (S.edges[chain[j]].note ? " note" : ""));
+    c.style.display = ""; c.style.opacity = Math.min(1, pos * 12, (1 - pos) * 12 + 0.15);
+    n++;
+  }
+  for (let j = n; j < S.pool.length; j++) S.pool[j].style.display = "none";
+}
+
+/* ---------- 再生 ---------- */
+const synth = window.speechSynthesis;
+const playBtn = document.getElementById("playAll");
+let playing = false, running = false, single = false, cur = -1;
+let speechDone = true, speakId = 0, pending = 0, fallback = 0, voiceOn = !!synth, speed = 1, jaVoice = null;
+let lineT = 0;
+let focusOff = false;                // true のときは強調を外し、図を全体のまま見せる。読む位置（cur）は残す
+
+// 声の一覧。日本語の声を並べ、最初は Natural → Google → 先頭の順に選ぶ。選んだ声はブラウザーに覚えておく
+const voiceSel = document.getElementById("voiceSel"), readSel = document.getElementById("readSel");
+readSel.onchange = () => { if (playing) playAt(cur, single); };
+function pickVoice() {
+  const vs = synth ? synth.getVoices().filter(v => /^ja/i.test(v.lang)) : [];
+  const saved = localStorage.getItem("voiceName");
+  jaVoice = vs.find(v => v.name === saved) || vs.find(v => /Natural/i.test(v.name)) || vs.find(v => /Google/i.test(v.name)) || vs[0] || null;
+  voiceSel.innerHTML = vs.length ? vs.map(v => `<option value="${v.name}">${v.name.replace(/^(Microsoft|Google)\s*/, "").replace(/\s*[-(（].*$/, "") || v.name}</option>`).join("") : "<option>日本語の声がない</option>";
+  voiceSel.disabled = !vs.length;
+  if (jaVoice) voiceSel.value = jaVoice.name;
+}
+voiceSel.onchange = () => {
+  jaVoice = synth.getVoices().find(v => v.name === voiceSel.value) || jaVoice;
+  localStorage.setItem("voiceName", voiceSel.value);
+  if (playing) playAt(cur, single);   // 読んでいる文を、新しい声で読み直す
+};
+if (synth) { pickVoice(); synth.addEventListener("voiceschanged", pickVoice); }
+
+// 今の文が濃くする部品。seq の文は、文の長さを等分して順に切り替える
+function focusOf(l, t) {
+  if (!l) return null;
+  if (l.seq) return l.seq[Math.min(l.seq.length - 1, Math.floor(t / (l.d0 / l.seq.length)))];
+  return l.f || null;
+}
+// 今の文があるスライドの図だけを濃淡にし、ほかのスライドの図はそのまま見せる
+function applyFocus(force) {
+  const l = focusOff ? null : LINES[cur];
+  SLIDES.forEach((S, k) => {
+    const f = l && l.k === k ? focusOf(l, lineT) : null, key = f ? f.join(",") : "";
+    if (!force && key === S.focusKey) return;
+    S.focusKey = key;
+    S.svg.classList.toggle("has-focus", !!f);
+    S.scripts.classList.toggle("focused", !!f);
+    S.svg.querySelectorAll("[data-part]").forEach(g => g.classList.toggle("on", !!f && f.includes(g.dataset.part)));
+  });
+}
+function sync() {
+  const l = LINES[cur];
+  document.querySelectorAll(".ln").forEach(b => {
+    b.classList.toggle("now", !focusOff && +b.dataset.i === cur);
+    b.classList.toggle("here", focusOff && +b.dataset.i === cur);   // 解除しても、どこまで読んだかは細い印で残す
+  });
+  document.querySelectorAll(".sec").forEach(s =>
+    s.classList.toggle("speaking", playing && !!l && s.dataset.sec === `${l.k}-${l.ci}`));
+  SLIDES.forEach((S, k) => { const on = playing && !!l && l.k === k; S.scripts.classList.toggle("speaking", on); S.row.querySelector(".figcard").classList.toggle("speaking", on); });
+  playBtn.textContent = playing ? "❚❚ 止める" : "▶ 再生";
+  applyFocus(true);
+  postState();
+}
+function halt() {
+  running = false; clearTimeout(pending); clearTimeout(fallback); speakId++;
+  if (synth) synth.cancel();
+}
+function stop() { halt(); playing = false; sync(); }
+// 強調を解除する。再生は止め、図は全体を普通に見せる。再生を押すと、読んでいた文から続ける
+function clearFocus() { halt(); playing = false; focusOff = true; sync(); }
+
+// 台本の文が見えていなければ、見える位置までスクロールする。newSlide のときは、その段の頭を画面の上に合わせる
+function bringLine(i, newSlide) {
+  if (newSlide) { SLIDES[LINES[i].k].row.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  const b = document.querySelector(`.ln[data-i="${i}"]`), r = b.getBoundingClientRect();
+  if (r.top < 80 || r.bottom > innerHeight - 20) b.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+// どの操作からも、ここを通って文 i の始まりから再生する。once のときは1文で止まる
+function playAt(i, once = false) {
+  halt();
+  playing = true; single = once; cur = i; lineT = 0; focusOff = false;
+  bringLine(i); sync();
+  pending = setTimeout(startLine, 120);
+}
+function startLine() {
+  running = true; speechDone = true; lineT = 0;
+  const l = LINES[cur];
+  if (voiceOn && !l.whole) {
+    speechDone = false;
+    const id = ++speakId;
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(readSel.value === "ruby" ? l.say : l.t);
+    u.lang = "ja-JP"; u.rate = speed;
+    if (jaVoice) u.voice = jaVoice;
+    u.onend = u.onerror = () => { if (id === speakId) speechDone = true; };
+    synth.speak(u);
+    fallback = setTimeout(() => { if (id === speakId) speechDone = true; }, (l.t.length * 0.3 + 3) * 1000 / speed);
+  }
+  sync();
+}
+// 文を読み終えたら次の文へ。次のスライドに移るときは、スクロールを待ってから読み始める
+function nextLine() {
+  if (cur >= LINES.length - 1) { stop(); return; }
+  const newSlide = LINES[cur + 1].k !== LINES[cur].k;
+  cur++; lineT = 0; bringLine(cur, newSlide);
+  if (newSlide) { sync(); pending = setTimeout(startLine, 700); } else startLine();
+}
+
+/* ---------- 発表モード ----------
+  発表モードでは、同じファイルを ?view=audience で別のウィンドウに開く（以下、スライドの画面）。
+  スライドの画面は図だけを出し、音声は出さない。読む文・強調・点の動き・出す図は、この画面（発表者の画面）に合わせる。
+  2つの画面は postMessage でやり取りする（file: で開いても動くように、window.open の戻り値を使う）。 */
+const AUD = new URLSearchParams(location.search).get("view") === "audience";
+let audWin = null, audView = 0, lastPost = 0;
+const presentBtn = document.getElementById("present");
+// 発表者の画面で、今見ている段（画面の上から4割の位置にかかっている段）
+function visibleSlide() {
+  let k = 0;
+  SLIDES.forEach((S, j) => { if (S.row.getBoundingClientRect().top <= innerHeight * 0.4) k = j; });
+  return k;
+}
+function postState() {
+  if (AUD || !audWin) return;
+  if (audWin.closed) { audWin = null; presentBtn.textContent = "発表モード"; return; }
+  audWin.postMessage({ type: "sync", cur, focusOff, speed, lineT, view: visibleSlide() }, "*");
+  lastPost = performance.now();
+}
+// スライドの画面に出す図：強調している文があればその図、なければ発表者が見ている図
+function showAudience() {
+  const l = focusOff ? null : LINES[cur], k = l ? l.k : audView;
+  SLIDES.forEach((S, j) => S.row.classList.toggle("show", j === k));
+}
+if (AUD) {
+  document.body.classList.add("audience");
+  document.title = "スライド｜" + document.title;
+  window.addEventListener("message", e => {
+    const m = e.data; if (!m || m.type !== "sync") return;
+    const changed = m.cur !== cur || m.focusOff !== focusOff;
+    cur = m.cur; focusOff = m.focusOff; speed = m.speed; lineT = m.lineT; audView = m.view;
+    if (changed) applyFocus(true);
+    showAudience();
+  });
+  // スライドの画面で押したキーは、発表者の画面へ送る（スライドの画面を前に出したままでも操作できる）
+  document.addEventListener("keydown", e => {
+    if ([" ", "ArrowUp", "ArrowDown", "Escape"].includes(e.key) && window.opener) {
+      e.preventDefault(); window.opener.postMessage({ type: "key", key: e.key }, "*");
+    }
+  });
+  // ダブルクリックで全画面にする
+  document.addEventListener("dblclick", () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+  showAudience();
+  if (window.opener) window.opener.postMessage({ type: "hello" }, "*");
+} else {
+  presentBtn.onclick = () => {
+    if (audWin && !audWin.closed) { audWin.close(); audWin = null; presentBtn.textContent = "発表モード"; return; }
+    audWin = window.open(location.pathname + "?view=audience", "slides", "width=1280,height=760");
+    if (audWin) presentBtn.textContent = "発表モードを終了";
+  };
+  window.addEventListener("message", e => {
+    const m = e.data; if (!m) return;
+    if (m.type === "hello") postState();
+    else if (m.type === "key") handleKey(m.key);
+  });
+  window.addEventListener("scroll", () => postState(), { passive: true });
+  window.addEventListener("beforeunload", () => { if (audWin && !audWin.closed) audWin.close(); });
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  lineT += dt * speed;
+  if (!AUD && playing && running && speechDone && lineT >= LINES[cur].d0) {
+    running = false;
+    if (single) stop(); else nextLine();
+  }
+  applyFocus(false);
+  // 点は、文が話している矢印の上だけを流す。文を読み終えても、その文が選ばれている間は流し続ける。
+  // 何も選んでいないときと、強調を解除したときは流さず、図を止まった状態で見せる
+  const l = focusOff ? null : LINES[cur];
+  SLIDES.forEach((S, k) => drawTokens(S, l && l.k === k ? (l.flows || []) : [], lineT));
+  // スライドの画面の点の動きがずれないよう、0.2秒ごとに時刻を送り直す
+  if (!AUD && audWin && now - lastPost > 200) postState();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- 操作（発表者の画面だけ） ---------- */
+function handleKey(key) {
+  if (key === " ") playing ? stop() : playAt(Math.max(0, cur));
+  else if (key === "ArrowDown" && cur < LINES.length - 1) playAt(cur + 1);
+  else if (key === "ArrowUp" && cur > 0) playAt(cur - 1);
+  else if (key === "Escape") clearFocus();
+}
+if (!AUD) {
+  playBtn.onclick = () => playing ? stop() : playAt(Math.max(0, cur));
+  document.getElementById("restart").onclick = () => { playAt(0); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  document.getElementById("speed").onchange = e => { speed = +e.target.value; if (playing) playAt(cur, single); };
+  const voiceBtn = document.getElementById("voice");
+  if (!synth) { voiceBtn.textContent = "音声：使えない"; voiceBtn.disabled = true; }
+  voiceBtn.onclick = () => {
+    voiceOn = !voiceOn; voiceBtn.textContent = voiceOn ? "音声：あり" : "音声：なし";
+    if (playing) playAt(cur, single);
+  };
+  slidesEl.addEventListener("click", e => {
+    if (reviewOn) { reviewClick(e); return; }
+    const ln = e.target.closest(".ln"); if (ln) { playAt(+ln.dataset.i, true); return; }
+    const hw = e.target.closest("[data-whole]"); if (hw) { playAt(LINES.findIndex(l => l.whole && l.k === +hw.dataset.whole), true); return; }
+    const b = e.target.closest("[data-from]"); if (b) { playAt(+b.dataset.from); return; }
+    if (e.target.closest("[data-clear]")) { clearFocus(); return; }
+    // 図の部品をクリックしたら、そのスライドで、その部品を最初に話す文から再生する。図の何も無い所なら強調を解除する
+    const g = e.target.closest("svg [data-part]");
+    if (!g) { if (e.target.closest("svg")) clearFocus(); return; }
+    const k = +g.closest(".layout").dataset.slide, part = g.dataset.part;
+    const i = LINES.findIndex(l => l.k === k && ((l.f || []).includes(part) || (l.seq || []).some(s => s.includes(part))));
+    if (i >= 0) playAt(i);
+  });
+  document.addEventListener("click", e => { const b = e.target.closest("button"); if (b) b.blur(); });
+  document.addEventListener("keydown", e => {
+    if (["SELECT", "TEXTAREA", "INPUT"].includes(e.target.tagName)) return;   // 速さ・声を選んでいる間のキーは、選ぶ操作に使う
+    if ([" ", "ArrowUp", "ArrowDown"].includes(e.key)) e.preventDefault();
+    handleKey(e.key);
+  });
+}
+/* ---------- レビュー ----------
+  台本の文・図の範囲・図の部品・図の全体に指摘を書き、まとめて Markdown に書き出す。書き出した文章を AI に渡して直してもらう。
+  指摘はブラウザーの localStorage に、このファイルの場所ごとに残す。 */
+let reviewOn = false, rvEditing = null, rvDraft = null;
+const RV_KEY = "review:" + location.pathname;
+let rvItems = JSON.parse(localStorage.getItem(RV_KEY) || "[]");
+const $ = id => document.getElementById(id);
+const rvSaveAll = () => { localStorage.setItem(RV_KEY, JSON.stringify(rvItems)); rvRender(); };
+const clip = (s, n = 40) => { s = s.replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) + "…" : s; };
+const partText = g => clip([...g.querySelectorAll("text")].map(t => t.textContent).join(" "));
+function toSvg(svg, x, y) { return new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse()); }
+// 画面上の四角（clientの座標）を、SVG の座標の [x, y, 幅, 高さ] にする
+function rectToSvg(svg, r) {
+  const a = toSvg(svg, r.left, r.top), b = toSvg(svg, r.right, r.bottom);
+  return [a.x, a.y, b.x - a.x, b.y - a.y].map(Math.round);
+}
+// 範囲に半分以上入る部品。無ければ、範囲にかかる部品のうち小さいもの3つ
+function partsIn(svg, r) {
+  const gs = [...svg.querySelectorAll("[data-part]")].filter(g => !g.closest(".rv-layer"));
+  const box = g => { const b = g.getBoundingClientRect(); return new DOMRect(b.left - 1, b.top - 1, b.width + 2, b.height + 2); };
+  const over = b => Math.max(0, Math.min(b.right, r.right) - Math.max(b.left, r.left)) * Math.max(0, Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top));
+  let hit = gs.filter(g => { const b = box(g); return b.width * b.height > 0 && over(b) >= b.width * b.height * 0.5; });
+  if (!hit.length) hit = gs.filter(g => over(box(g)) > 0)
+    .sort((p, q) => box(p).width * box(p).height - box(q).width * box(q).height).slice(0, 3);
+  return hit.slice(0, 30).map(g => ({ id: g.dataset.part, text: partText(g) }));
+}
+function rvLabel(c) {
+  const S = SLIDES[c.k], head = `${c.k + 1}枚目「${S.tab}」`;
+  if (c.kind === "line") { const l = LINES[c.i]; return `${head}：台本「${S.concerns[l.ci].title}」の${l.li + 1}文目`; }
+  if (c.kind === "part") return `${head}：図の部品「${c.parts[0].text || c.parts[0].id}」`;
+  if (c.kind === "area") return `${head}：図の範囲`;
+  if (c.kind === "title") return `${head}：図の題と説明`;
+  return `${head}：図の全体`;
+}
+function rvRender() {
+  $("rvCount").textContent = rvItems.length;
+  $("rvList").innerHTML = rvItems.map((c, n) => `<li data-n="${n}"><b>${rvLabel(c)}</b><br><span class="t">${clip(c.text, 80)}</span></li>`).join("");
+  document.querySelectorAll(".rv-n").forEach(e => e.remove());
+  document.querySelectorAll(".ln.rv-has").forEach(e => e.classList.remove("rv-has"));
+  SLIDES.forEach((S, k) => {
+    let layer = S.svg.querySelector(".rv-layer");
+    if (!layer) { layer = document.createElementNS(SVGNS, "g"); layer.setAttribute("class", "rv-layer"); S.svg.appendChild(layer); }
+    layer.innerHTML = rvItems.map((c, n) => c.k !== k || !c.rect ? "" :
+      `<g class="rv-item" data-n="${n}"><rect x="${c.rect[0]}" y="${c.rect[1]}" width="${c.rect[2]}" height="${c.rect[3]}" rx="6"/>
+       <circle cx="${c.rect[0]}" cy="${c.rect[1]}" r="11"/><text x="${c.rect[0]}" y="${c.rect[1] + 4.5}">${n + 1}</text></g>`).join("");
+  });
+  rvItems.forEach((c, n) => {
+    const at = c.kind === "line" ? document.querySelector(`.ln[data-i="${c.i}"]`) : c.kind === "slide" || c.kind === "title" ? SLIDES[c.k].row.querySelector(".figcard h2") : null;
+    if (!at) return;
+    if (c.kind === "line") at.classList.add("rv-has");
+    at.insertAdjacentHTML("beforeend", `<span class="rv-n" data-n="${n}">${n + 1}</span>`);
+  });
+}
+// 指摘を書く吹き出しを、指した場所の近くに開く。n があれば、その指摘を直す
+function rvOpen(item, x, y, n = null) {
+  rvEditing = { item, n };
+  $("rvTarget").textContent = (n !== null ? `#${n + 1}　` : "") + rvLabel(item) +
+    (item.kind === "line" ? `\n「${clip(LINES[item.i].t, 60)}」` : item.kind === "area" ? `\n${item.parts.map(p => p.text).filter(Boolean).slice(0, 4).join("、")}` : "");
+  $("rvText").value = item.text || "";
+  $("rvDel").style.visibility = n !== null ? "visible" : "hidden";
+  const pop = $("rvPop"); pop.hidden = false;
+  pop.style.left = Math.max(8, Math.min(innerWidth - 356, x + 12)) + "px";
+  pop.style.top = Math.max(8, Math.min(innerHeight - pop.offsetHeight - 8, y + 12)) + "px";
+  $("rvText").focus();
+}
+function rvClose() { $("rvPop").hidden = true; rvEditing = null; rvDraftClear(); }
+function rvDraftClear() { if (rvDraft) { rvDraft.g.remove(); rvDraft = null; } }
+$("rvSave").onclick = () => {
+  const text = $("rvText").value.trim(); if (!rvEditing || !text) { $("rvText").focus(); return; }
+  const { item, n } = rvEditing; item.text = text;
+  if (n === null) rvItems.push(item); else rvItems[n] = item;
+  rvClose(); rvSaveAll();
+};
+$("rvCancel").onclick = rvClose;
+$("rvDel").onclick = () => { if (rvEditing && rvEditing.n !== null) { rvItems.splice(rvEditing.n, 1); rvClose(); rvSaveAll(); } };
+$("rvText").addEventListener("keydown", e => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("rvSave").click();
+  else if (e.key === "Escape") { e.stopPropagation(); rvClose(); }
+});
+// 一覧の指摘をクリックしたら、その場所へ移って直す
+$("rvList").onclick = e => {
+  const li = e.target.closest("li"); if (!li) return;
+  const n = +li.dataset.n, c = rvItems[n];
+  SLIDES[c.k].row.scrollIntoView({ block: "start", behavior: "smooth" });
+  setTimeout(() => rvOpen(structuredClone(c), innerWidth / 2 - 170, innerHeight / 3, n), 400);
+};
+let rvClearArmed = 0;
+$("rvClearAll").onclick = () => {
+  if (!rvItems.length) return;
+  if (Date.now() - rvClearArmed < 3000) { rvItems = []; rvSaveAll(); $("rvClearAll").textContent = "すべて消す"; return; }
+  rvClearArmed = Date.now(); $("rvClearAll").textContent = "もう一度押すと消す";
+  setTimeout(() => $("rvClearAll").textContent = "すべて消す", 3000);
+};
+// 台本の文・台本の見出し・図の題と説明をクリックしたとき
+function reviewClick(e) {
+  const old = e.target.closest(".rv-n"); if (old) { const n = +old.dataset.n; rvOpen(structuredClone(rvItems[n]), e.clientX, e.clientY, n); return; }
+  const row = e.target.closest(".layout"); if (!row || e.target.closest("svg") || e.target.closest("button[data-from],button[data-clear]")) return;
+  const k = +row.dataset.slide, ln = e.target.closest(".ln");
+  if (ln && !LINES[+ln.dataset.i].whole) rvOpen({ kind: "line", k, i: +ln.dataset.i }, e.clientX, e.clientY);
+  else if (e.target.closest(".figcard h2, .figcard .caption")) rvOpen({ kind: "title", k }, e.clientX, e.clientY);
+  else if (ln || e.target.closest("[data-whole]")) rvOpen({ kind: "slide", k }, e.clientX, e.clientY);
+}
+// 図の上をドラッグすると範囲、クリックすると部品（何も無い所なら図の全体）に指摘を書く
+slidesEl.addEventListener("pointerdown", e => {
+  if (!reviewOn || AUD || e.button !== 0) return;
+  const svg = e.target.closest(".figcard svg"); if (!svg) return;
+  e.preventDefault(); rvClose();
+  const item = e.target.closest(".rv-item");
+  if (item) { const n = +item.dataset.n; rvOpen(structuredClone(rvItems[n]), e.clientX, e.clientY, n); return; }
+  const g = document.createElementNS(SVGNS, "g"); g.setAttribute("class", "rv-draft");
+  g.innerHTML = "<rect/>"; svg.querySelector(".rv-layer").appendChild(g);
+  rvDraft = { svg, g, x0: e.clientX, y0: e.clientY, target: e.target, k: +svg.closest(".layout").dataset.slide };
+  svg.setPointerCapture(e.pointerId);
+});
+slidesEl.addEventListener("pointermove", e => {
+  if (!rvDraft || !$("rvPop").hidden) return;
+  const r = new DOMRect(Math.min(rvDraft.x0, e.clientX), Math.min(rvDraft.y0, e.clientY), Math.abs(e.clientX - rvDraft.x0), Math.abs(e.clientY - rvDraft.y0));
+  const [x, y, w, hh] = rectToSvg(rvDraft.svg, r), rc = rvDraft.g.firstChild;
+  rc.setAttribute("x", x); rc.setAttribute("y", y); rc.setAttribute("width", w); rc.setAttribute("height", hh);
+});
+slidesEl.addEventListener("pointerup", e => {
+  if (!rvDraft || !$("rvPop").hidden) return;
+  const d = rvDraft, svg = d.svg;
+  const r = new DOMRect(Math.min(d.x0, e.clientX), Math.min(d.y0, e.clientY), Math.abs(e.clientX - d.x0), Math.abs(e.clientY - d.y0));
+  if (r.width > 8 && r.height > 8) { rvOpen({ kind: "area", k: d.k, rect: rectToSvg(svg, r), parts: partsIn(svg, r) }, e.clientX, e.clientY); return; }
+  rvDraftClear();
+  const g = d.target.closest("[data-part]");
+  if (g && !g.closest(".rv-layer")) {
+    const b = g.getBoundingClientRect(), pad = new DOMRect(b.left - 4, b.top - 4, b.width + 8, b.height + 8);
+    rvOpen({ kind: "part", k: d.k, rect: rectToSvg(svg, pad), parts: [{ id: g.dataset.part, text: partText(g) }] }, e.clientX, e.clientY);
+  } else rvOpen({ kind: "slide", k: d.k }, e.clientX, e.clientY);
+});
+// 書き出し：AI にそのまま渡せる Markdown にし、クリップボードへコピーして、ファイルにも保存する
+function rvMarkdown() {
+  const file = decodeURIComponent(location.pathname.split("/").pop() || "index.html");
+  let md = `# 解説HTMLの修正依頼\n\n対象ファイル：${file}（${document.title}）\n\n` +
+    `次の${rvItems.length}件の指摘に従って、対象ファイルを修正してください。\n` +
+    `「図の範囲」の座標は、そのスライドの SVG の viewBox の座標（x, y, 幅, 高さ）です。部品の名前は data-part の値です。\n`;
+  rvItems.forEach((c, n) => {
+    const S = SLIDES[c.k];
+    md += `\n## 指摘${n + 1}：${rvLabel(c)}\n\n- スライド：${c.k + 1}枚目「${S.title}」（SLIDES の tab: "${S.tab}"、viewBox: ${S.vb}）\n`;
+    if (c.kind === "line") { const l = LINES[c.i]; md += `- 台本の文：関心事「${S.concerns[l.ci].title}」の${l.li + 1}文目\n  > ${l.t}\n`; }
+    if (c.kind === "title") md += `- 今の題：${S.title}\n- 今の説明：${S.caption}\n`;
+    if (c.rect) md += `- 図の範囲：x=${c.rect[0]}, y=${c.rect[1]}, 幅=${c.rect[2]}, 高さ=${c.rect[3]}\n`;
+    if (c.parts && c.parts.length) md += `- ${c.kind === "part" ? "部品" : "範囲にある部品"}：${c.parts.map(p => p.text ? `${p.id}（${p.text}）` : p.id).join("、")}\n`;
+    md += `- 依頼：\n\n${c.text.split("\n").map(s => "  " + s).join("\n")}\n`;
+  });
+  return md;
+}
+$("rvExport").onclick = async () => {
+  if (!rvItems.length) return;
+  const md = rvMarkdown(), d = new Date(), z = n => String(n).padStart(2, "0");
+  const name = `修正依頼_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.md`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  let copied = false;
+  try { await navigator.clipboard.writeText(md); copied = true; } catch (_) { /* file: で開いたときなど、コピーできないことがある */ }
+  $("rvToast").textContent = `${name} に保存した` + (copied ? "。クリップボードにもコピーした" : "");
+  setTimeout(() => $("rvToast").textContent = "", 5000);
+};
+if (!AUD) {
+  $("review").onclick = () => {
+    reviewOn = !reviewOn;
+    document.body.classList.toggle("review", reviewOn);
+    $("review").classList.toggle("on", reviewOn);
+    $("review").textContent = reviewOn ? "レビューを終了" : "レビュー";
+    if (reviewOn) clearFocus(); else rvClose();
+  };
+}
+rvRender();
+sync();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
