@@ -207,6 +207,7 @@ svg.has-focus .edge.on path{stroke:#64748b;stroke-width:2.5}
   <select id="voiceSel" aria-label="声"></select>
   <select id="readSel" aria-label="読み方"><option value="ruby">ルビの読み</option><option value="plain">漢字のまま</option></select>
   <button class="btn ghost" id="voice">音声：あり</button>
+  <button class="btn ghost" id="auto">自動で進む：あり</button>
   <button class="btn ghost" id="restart">最初から</button>
   <button class="btn ghost" id="present">発表モード</button>
   <button class="btn ghost" id="review">レビュー</button>
@@ -969,7 +970,11 @@ const playBtn = document.getElementById("playAll");
 let playing = false, running = false, single = false, cur = -1;
 let speechDone = true, speakId = 0, pending = 0, fallback = 0, voiceOn = !!synth, speed = 1, jaVoice = null;
 let lineT = 0;
-let focusOff = false;                // true のときは強調を外し、図を全体のまま見せる。読む位置（cur）は残す
+// 自動で進むか。なしのときは、1文（図の全体も1文）を見せたら止まり、seq の段も ↓ で1つずつ進める。
+// あり・なしはブラウザーに覚えておく。発表モードを始めると、なしにする（発表者が自分の話す速さで進めるため）
+let autoNext = localStorage.getItem("autoNext") !== "off";
+let seqAt = 0;                       // 自動で進まないときに、seq の文で今見せている段
+let focusOff = false;               // true のときは強調を外し、図を全体のまま見せる。読む位置（cur）は残す
 
 // 声の一覧。日本語の声を並べ、最初は Natural → Google → 先頭の順に選ぶ。選んだ声はブラウザーに覚えておく
 const voiceSel = document.getElementById("voiceSel"), readSel = document.getElementById("readSel");
@@ -989,10 +994,12 @@ voiceSel.onchange = () => {
 };
 if (synth) { pickVoice(); synth.addEventListener("voiceschanged", pickVoice); }
 
-// 今の文が濃くする部品。seq の文は、文の長さを等分して順に切り替える
+// 今の文が濃くする部品。seq の文は、自動で進むときは文の長さを等分して順に切り替え、
+// 自動で進まないときは seqAt の段を見せる
+const seqStep = (l, t) => Math.min(l.seq.length - 1, Math.floor(t / (l.d0 / l.seq.length)));
 function focusOf(l, t) {
   if (!l) return null;
-  if (l.seq) return l.seq[Math.min(l.seq.length - 1, Math.floor(t / (l.d0 / l.seq.length)))];
+  if (l.seq) return l.seq[autoNext ? seqStep(l, t) : Math.min(seqAt, l.seq.length - 1)];
   return l.f || null;
 }
 // 今の文があるスライドの図だけを濃淡にし、ほかのスライドの図はそのまま見せる
@@ -1037,7 +1044,7 @@ function bringLine(i, newSlide) {
 // どの操作からも、ここを通って文 i の始まりから再生する。once のときは1文で止まる
 function playAt(i, once = false) {
   halt();
-  playing = true; single = once; cur = i; lineT = 0; focusOff = false;
+  playing = true; single = once; cur = i; lineT = 0; seqAt = 0; focusOff = false;
   bringLine(i); sync();
   pending = setTimeout(startLine, 120);
 }
@@ -1072,6 +1079,24 @@ function nextLine() {
 const AUD = new URLSearchParams(location.search).get("view") === "audience";
 let audWin = null, audView = 0, lastPost = 0;
 const presentBtn = document.getElementById("present");
+let autoBeforePresent = true, autoTouched = false;
+const autoBtn = document.getElementById("auto");
+// 自動で進むのを切り替える。seq の文の途中なら、今見えている段のまま切り替える。save のときはブラウザーに覚えておく
+function setAuto(on, save) {
+  const l = LINES[cur];
+  if (l && l.seq && on !== autoNext) {
+    if (on) lineT = Math.min(seqAt, l.seq.length - 1) * l.d0 / l.seq.length;
+    else seqAt = seqStep(l, lineT);
+  }
+  autoNext = on;
+  autoBtn.textContent = on ? "自動で進む：あり" : "自動で進む：なし";
+  if (save) localStorage.setItem("autoNext", on ? "on" : "off");
+  sync();
+}
+function endPresent() {
+  audWin = null; presentBtn.textContent = "発表モード";
+  if (!autoTouched) setAuto(autoBeforePresent, false);
+}
 // 発表者の画面で、今見ている段（画面の上から4割の位置にかかっている段）
 function visibleSlide() {
   let k = 0;
@@ -1080,8 +1105,8 @@ function visibleSlide() {
 }
 function postState() {
   if (AUD || !audWin) return;
-  if (audWin.closed) { audWin = null; presentBtn.textContent = "発表モード"; return; }
-  audWin.postMessage({ type: "sync", cur, focusOff, speed, lineT, view: visibleSlide() }, "*");
+  if (audWin.closed) { endPresent(); return; }
+  audWin.postMessage({ type: "sync", cur, focusOff, speed, lineT, autoNext, seqAt, view: visibleSlide() }, "*");
   lastPost = performance.now();
 }
 // スライドの画面に出す図：強調している文があればその図、なければ発表者が見ている図
@@ -1094,8 +1119,9 @@ if (AUD) {
   document.title = "スライド｜" + document.title;
   window.addEventListener("message", e => {
     const m = e.data; if (!m || m.type !== "sync") return;
-    const changed = m.cur !== cur || m.focusOff !== focusOff;
+    const changed = m.cur !== cur || m.focusOff !== focusOff || m.seqAt !== seqAt || m.autoNext !== autoNext;
     cur = m.cur; focusOff = m.focusOff; speed = m.speed; lineT = m.lineT; audView = m.view;
+    autoNext = m.autoNext; seqAt = m.seqAt;
     if (changed) applyFocus(true);
     showAudience();
   });
@@ -1110,10 +1136,15 @@ if (AUD) {
   showAudience();
   if (window.opener) window.opener.postMessage({ type: "hello" }, "*");
 } else {
+  // 発表モードを始めると、自動で進むのをなしにする。発表中にあり・なしを切り替えていなければ、終えたときに元へ戻す
   presentBtn.onclick = () => {
-    if (audWin && !audWin.closed) { audWin.close(); audWin = null; presentBtn.textContent = "発表モード"; return; }
+    if (audWin && !audWin.closed) { audWin.close(); endPresent(); return; }
     audWin = window.open(location.pathname + "?view=audience", "slides", "width=1280,height=760");
-    if (audWin) presentBtn.textContent = "発表モードを終了";
+    if (audWin) {
+      presentBtn.textContent = "発表モードを終了";
+      autoBeforePresent = autoNext; autoTouched = false;
+      setAuto(false, false);
+    }
   };
   window.addEventListener("message", e => {
     const m = e.data; if (!m) return;
@@ -1130,7 +1161,7 @@ function frame(now) {
   lineT += dt * speed;
   if (!AUD && playing && running && speechDone && lineT >= LINES[cur].d0) {
     running = false;
-    if (single) stop(); else nextLine();
+    if (single || !autoNext) stop(); else nextLine();   // 自動で進まないときは、この文で止まる
   }
   applyFocus(false);
   // 点は、文が話している矢印の上だけを流す。文を読み終えても、その文が選ばれている間は流し続ける。
@@ -1143,11 +1174,17 @@ function frame(now) {
 }
 
 /* ---------- 操作（発表者の画面だけ） ---------- */
+// 自動で進まないときは、seq の文の段を ↓↑ で1つずつ進め・戻し、端まで来たら前後の文へ移る
 function handleKey(key) {
+  const l = LINES[cur], inSeq = !autoNext && !focusOff && l && l.seq;
   if (key === " ") playing ? stop() : playAt(Math.max(0, cur));
-  else if (key === "ArrowDown" && cur < LINES.length - 1) playAt(cur + 1);
-  else if (key === "ArrowUp" && cur > 0) playAt(cur - 1);
-  else if (key === "Escape") clearFocus();
+  else if (key === "ArrowDown") {
+    if (inSeq && seqAt < l.seq.length - 1) { seqAt++; sync(); }
+    else if (cur < LINES.length - 1) playAt(cur + 1);
+  } else if (key === "ArrowUp") {
+    if (inSeq && seqAt > 0) { seqAt--; sync(); }
+    else if (cur > 0) playAt(cur - 1);
+  } else if (key === "Escape") clearFocus();
 }
 if (!AUD) {
   playBtn.onclick = () => playing ? stop() : playAt(Math.max(0, cur));
@@ -1159,6 +1196,8 @@ if (!AUD) {
     voiceOn = !voiceOn; voiceBtn.textContent = voiceOn ? "音声：あり" : "音声：なし";
     if (playing) playAt(cur, single);
   };
+  autoBtn.textContent = autoNext ? "自動で進む：あり" : "自動で進む：なし";
+  autoBtn.onclick = () => { autoTouched = true; setAuto(!autoNext, true); };
   slidesEl.addEventListener("click", e => {
     if (reviewOn) { reviewClick(e); return; }
     const ln = e.target.closest(".ln"); if (ln) { playAt(+ln.dataset.i, true); return; }
@@ -1170,7 +1209,10 @@ if (!AUD) {
     if (!g) { if (e.target.closest("svg")) clearFocus(); return; }
     const k = +g.closest(".layout").dataset.slide, part = g.dataset.part;
     const i = LINES.findIndex(l => l.k === k && ((l.f || []).includes(part) || (l.seq || []).some(s => s.includes(part))));
-    if (i >= 0) playAt(i);
+    if (i >= 0) {
+      playAt(i);
+      if (LINES[i].seq) seqAt = Math.max(0, LINES[i].seq.findIndex(s => s.includes(part)));   // 自動で進まないときは、その部品の段から見せる
+    }
   });
   document.addEventListener("click", e => { const b = e.target.closest("button"); if (b) b.blur(); });
   document.addEventListener("keydown", e => {
